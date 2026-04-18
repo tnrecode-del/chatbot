@@ -1,30 +1,30 @@
-import { customProvider, gateway } from "ai";
+import { google } from "@ai-sdk/google";
+import { customProvider } from "ai";
 import { isTestEnvironment } from "../constants";
-import { titleModel } from "./models";
+import { DEFAULT_CHAT_MODEL, titleModel } from "./models";
 
 export const myProvider = isTestEnvironment
   ? (() => {
-      const { chatModel, titleModel } = require("./models.mock");
+      const { chatModel, titleModel: mockTitleModel } = require("./models.mock");
       return customProvider({
         languageModels: {
           "chat-model": chatModel,
-          "title-model": titleModel,
+          "title-model": mockTitleModel,
         },
       });
     })()
   : null;
 
-export function getLanguageModel(modelId: string) {
+export function getLanguageModel(_modelId?: string) {
   if (isTestEnvironment && myProvider) {
-    return myProvider.languageModel(modelId);
+    return myProvider.languageModel("chat-model");
   }
-
-  return gateway.languageModel(modelId);
+  return google(DEFAULT_CHAT_MODEL);
 }
 
 export function getTitleModel() {
   if (isTestEnvironment && myProvider) {
     return myProvider.languageModel("title-model");
   }
-  return gateway.languageModel(titleModel.id);
+  return google(titleModel.id);
 }
