@@ -32,6 +32,18 @@ export type CustomUIDataTypes = {
   imageDelta: string;
   sheetDelta: string;
   codeDelta: string;
+  screenDelta: string;
+  screenStatus: {
+    state: "generating" | "editing" | "done";
+    title?: string;
+    detail?: string;
+  };
+  screenMetadata: {
+    screen_id: string;
+    deviceType?: string;
+    projectId?: string;
+  };
+  screenRequiresAuth: { provider: "stitch" };
   suggestion: Suggestion;
   appendMessage: string;
   id: string;

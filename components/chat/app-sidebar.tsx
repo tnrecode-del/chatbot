@@ -13,6 +13,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useSWRConfig } from "swr";
 import { unstable_serialize } from "swr/infinite";
+import { IntegrationsPanel } from "@/components/chat/integrations/integrations-panel";
+import { StitchConnectModal } from "@/components/chat/integrations/stitch-connect-modal";
 import {
   getChatHistoryPaginationKey,
   SidebarHistory,
@@ -133,6 +135,7 @@ export function AppSidebar({ user }: { user: User | undefined }) {
             </SidebarGroupContent>
           </SidebarGroup>
           <SidebarHistory user={user} />
+          {user && <IntegrationsPanel />}
         </SidebarContent>
         <SidebarFooter className="border-t border-sidebar-border pt-2 pb-3">
           {user && <SidebarUserNav user={user} />}
@@ -160,6 +163,8 @@ export function AppSidebar({ user }: { user: User | undefined }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <StitchConnectModal />
     </>
   );
 }

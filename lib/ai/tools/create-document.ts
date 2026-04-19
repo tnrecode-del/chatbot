@@ -12,22 +12,24 @@ type CreateDocumentProps = {
   session: Session;
   dataStream: UIMessageStreamWriter<ChatMessage>;
   modelId: string;
+  chatId: string;
 };
 
 export const createDocument = ({
   session,
   dataStream,
   modelId,
+  chatId,
 }: CreateDocumentProps) =>
   tool({
     description:
-      "Create an artifact. You MUST specify kind: use 'code' for any programming/algorithm request (creates a script), 'text' for essays/writing (creates a document), 'sheet' for spreadsheets/data.",
+      "Create an artifact. You MUST specify kind: use 'code' for any programming/algorithm request (creates a script), 'text' for essays/writing (creates a document), 'sheet' for spreadsheets/data, 'screen' for UI/app screen designs.",
     inputSchema: z.object({
       title: z.string().describe("The title of the artifact"),
       kind: z
         .enum(artifactKinds)
         .describe(
-          "REQUIRED. 'code' for programming/algorithms, 'text' for essays/writing, 'sheet' for spreadsheets"
+          "REQUIRED. 'code' for programming/algorithms, 'text' for essays/writing, 'sheet' for spreadsheets, 'screen' for UI/app screen designs (Stitch)"
         ),
     }),
     execute: async ({ title, kind }) => {
@@ -69,6 +71,7 @@ export const createDocument = ({
       await documentHandler.onCreateDocument({
         id,
         title,
+        chatId,
         dataStream,
         session,
         modelId,

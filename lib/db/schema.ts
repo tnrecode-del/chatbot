@@ -3,10 +3,12 @@ import {
   boolean,
   foreignKey,
   json,
+  jsonb,
   pgTable,
   primaryKey,
   text,
   timestamp,
+  unique,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -35,6 +37,7 @@ export const chat = pgTable("Chat", {
   visibility: varchar("visibility", { enum: ["public", "private"] })
     .notNull()
     .default("private"),
+  stitchProjectId: text("stitchProjectId"),
 });
 
 export type Chat = InferSelectModel<typeof chat>;
@@ -77,9 +80,10 @@ export const document = pgTable(
     createdAt: timestamp("createdAt").notNull(),
     title: text("title").notNull(),
     content: text("content"),
-    kind: varchar("text", { enum: ["text", "code", "image", "sheet"] })
+    kind: varchar("text", { enum: ["text", "code", "image", "sheet", "screen"] })
       .notNull()
       .default("text"),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>(),
     userId: uuid("userId")
       .notNull()
       .references(() => user.id),
@@ -134,3 +138,23 @@ export const stream = pgTable(
 );
 
 export type Stream = InferSelectModel<typeof stream>;
+
+export const userIntegration = pgTable(
+  "UserIntegration",
+  {
+    id: uuid("id").primaryKey().notNull().defaultRandom(),
+    userId: uuid("userId")
+      .notNull()
+      .references(() => user.id),
+    provider: varchar("provider", { length: 32 }).notNull(),
+    apiKey: text("apiKey").notNull(),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (table) => ({
+    userProvider: unique().on(table.userId, table.provider),
+  })
+);
+
+export type UserIntegration = InferSelectModel<typeof userIntegration>;

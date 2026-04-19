@@ -29,8 +29,14 @@ import {
   suggestion,
   type User,
   user,
+  userIntegration,
   vote,
 } from "./schema";
+import {
+  decryptSecret,
+  encryptSecret,
+  maskKey,
+} from "../crypto/integration-secrets";
 import { generateHashedPassword } from "./utils";
 
 const client = postgres(process.env.POSTGRES_URL ?? "");
@@ -322,12 +328,14 @@ export async function saveDocument({
   kind,
   content,
   userId,
+  metadata,
 }: {
   id: string;
   title: string;
   kind: ArtifactKind;
   content: string;
   userId: string;
+  metadata?: Record<string, unknown>;
 }) {
   try {
     return await db
@@ -338,6 +346,7 @@ export async function saveDocument({
         kind,
         content,
         userId,
+        metadata,
         createdAt: new Date(),
       })
       .returning();
@@ -627,6 +636,144 @@ export async function getStreamIdsByChatId({ chatId }: { chatId: string }) {
     throw new ChatbotError(
       "bad_request:database",
       "Failed to get stream ids by chat id"
+    );
+  }
+}
+
+type StitchIntegrationMetadata = {
+  keyHint: string;
+  connectedAt: string;
+};
+
+export type StitchIntegrationRecord = {
+  apiKey: string;
+  keyHint: string;
+  connectedAt: string;
+};
+
+export async function getStitchIntegration(
+  userId: string
+): Promise<StitchIntegrationRecord | null> {
+  try {
+    const [row] = await db
+      .select()
+      .from(userIntegration)
+      .where(
+        and(
+          eq(userIntegration.userId, userId),
+          eq(userIntegration.provider, "stitch")
+        )
+      )
+      .limit(1);
+
+    if (!row) {
+      return null;
+    }
+
+    const metadata = (row.metadata ?? {}) as Partial<StitchIntegrationMetadata>;
+    return {
+      apiKey: decryptSecret(row.apiKey),
+      keyHint: metadata.keyHint ?? "",
+      connectedAt: metadata.connectedAt ?? row.createdAt.toISOString(),
+    };
+  } catch (_error) {
+    throw new ChatbotError(
+      "bad_request:database",
+      "Failed to load Stitch integration"
+    );
+  }
+}
+
+export async function saveStitchIntegration({
+  userId,
+  apiKey,
+}: {
+  userId: string;
+  apiKey: string;
+}) {
+  try {
+    const ciphertext = encryptSecret(apiKey);
+    const metadata: StitchIntegrationMetadata = {
+      keyHint: maskKey(apiKey),
+      connectedAt: new Date().toISOString(),
+    };
+    await db
+      .insert(userIntegration)
+      .values({
+        userId,
+        provider: "stitch",
+        apiKey: ciphertext,
+        metadata,
+      })
+      .onConflictDoUpdate({
+        target: [userIntegration.userId, userIntegration.provider],
+        set: {
+          apiKey: ciphertext,
+          metadata,
+          updatedAt: new Date(),
+        },
+      });
+  } catch (_error) {
+    throw new ChatbotError(
+      "bad_request:database",
+      "Failed to save Stitch integration"
+    );
+  }
+}
+
+export async function deleteStitchIntegration(userId: string) {
+  try {
+    await db
+      .delete(userIntegration)
+      .where(
+        and(
+          eq(userIntegration.userId, userId),
+          eq(userIntegration.provider, "stitch")
+        )
+      );
+  } catch (_error) {
+    throw new ChatbotError(
+      "bad_request:database",
+      "Failed to delete Stitch integration"
+    );
+  }
+}
+
+export async function getChatStitchProjectId(
+  chatId: string
+): Promise<string | null> {
+  try {
+    const [row] = await db
+      .select({ stitchProjectId: chat.stitchProjectId })
+      .from(chat)
+      .where(eq(chat.id, chatId))
+      .limit(1);
+
+    return row?.stitchProjectId ?? null;
+  } catch (_error) {
+    throw new ChatbotError(
+      "bad_request:database",
+      "Failed to get chat Stitch project id"
+    );
+  }
+}
+
+export async function setChatStitchProject({
+  chatId,
+  projectId,
+}: {
+  chatId: string;
+  projectId: string;
+}) {
+  try {
+    await db
+      .update(chat)
+      .set({ stitchProjectId: projectId })
+      .where(eq(chat.id, chatId));
+  } catch (_error) {
+    throw new ChatbotError(
+      "bad_request:database",
+      "Failed to set chat Stitch project id"
     );
   }
 }

@@ -1,6 +1,7 @@
 import type { UIMessageStreamWriter } from "ai";
 import type { Session } from "next-auth";
 import { codeDocumentHandler } from "@/artifacts/code/server";
+import { screenDocumentHandler } from "@/artifacts/screen/server";
 import { sheetDocumentHandler } from "@/artifacts/sheet/server";
 import { textDocumentHandler } from "@/artifacts/text/server";
 import type { ArtifactKind } from "@/components/chat/artifact";
@@ -19,6 +20,7 @@ export type SaveDocumentProps = {
 export type CreateDocumentCallbackProps = {
   id: string;
   title: string;
+  chatId: string;
   dataStream: UIMessageStreamWriter<ChatMessage>;
   session: Session;
   modelId: string;
@@ -27,10 +29,15 @@ export type CreateDocumentCallbackProps = {
 export type UpdateDocumentCallbackProps = {
   document: Document;
   description: string;
+  chatId: string;
   dataStream: UIMessageStreamWriter<ChatMessage>;
   session: Session;
   modelId: string;
 };
+
+export type HandlerResult =
+  | string
+  | { content: string; metadata?: Record<string, unknown> };
 
 export type DocumentHandler<T = ArtifactKind> = {
   kind: T;
@@ -38,50 +45,68 @@ export type DocumentHandler<T = ArtifactKind> = {
   onUpdateDocument: (args: UpdateDocumentCallbackProps) => Promise<void>;
 };
 
+function normalizeHandlerResult(result: HandlerResult): {
+  content: string;
+  metadata?: Record<string, unknown>;
+} {
+  if (typeof result === "string") {
+    return { content: result };
+  }
+  return result;
+}
+
 export function createDocumentHandler<T extends ArtifactKind>(config: {
   kind: T;
-  onCreateDocument: (params: CreateDocumentCallbackProps) => Promise<string>;
-  onUpdateDocument: (params: UpdateDocumentCallbackProps) => Promise<string>;
+  onCreateDocument: (params: CreateDocumentCallbackProps) => Promise<HandlerResult>;
+  onUpdateDocument: (params: UpdateDocumentCallbackProps) => Promise<HandlerResult>;
 }): DocumentHandler<T> {
   return {
     kind: config.kind,
     onCreateDocument: async (args: CreateDocumentCallbackProps) => {
-      const draftContent = await config.onCreateDocument({
-        id: args.id,
-        title: args.title,
-        dataStream: args.dataStream,
-        session: args.session,
-        modelId: args.modelId,
-      });
+      const result = normalizeHandlerResult(
+        await config.onCreateDocument({
+          id: args.id,
+          title: args.title,
+          chatId: args.chatId,
+          dataStream: args.dataStream,
+          session: args.session,
+          modelId: args.modelId,
+        })
+      );
 
       if (args.session?.user?.id) {
         await saveDocument({
           id: args.id,
           title: args.title,
-          content: draftContent,
+          content: result.content,
           kind: config.kind,
           userId: args.session.user.id,
+          metadata: result.metadata,
         });
       }
 
       return;
     },
     onUpdateDocument: async (args: UpdateDocumentCallbackProps) => {
-      const draftContent = await config.onUpdateDocument({
-        document: args.document,
-        description: args.description,
-        dataStream: args.dataStream,
-        session: args.session,
-        modelId: args.modelId,
-      });
+      const result = normalizeHandlerResult(
+        await config.onUpdateDocument({
+          document: args.document,
+          description: args.description,
+          chatId: args.chatId,
+          dataStream: args.dataStream,
+          session: args.session,
+          modelId: args.modelId,
+        })
+      );
 
       if (args.session?.user?.id) {
         await saveDocument({
           id: args.document.id,
           title: args.document.title,
-          content: draftContent,
+          content: result.content,
           kind: config.kind,
           userId: args.session.user.id,
+          metadata: result.metadata,
         });
       }
 
@@ -94,6 +119,7 @@ export const documentHandlersByArtifactKind: DocumentHandler[] = [
   textDocumentHandler,
   codeDocumentHandler,
   sheetDocumentHandler,
+  screenDocumentHandler,
 ];
 
-export const artifactKinds = ["text", "code", "sheet"] as const;
+export const artifactKinds = ["text", "code", "sheet", "screen"] as const;

@@ -9,12 +9,14 @@ type UpdateDocumentProps = {
   session: Session;
   dataStream: UIMessageStreamWriter<ChatMessage>;
   modelId: string;
+  chatId: string;
 };
 
 export const updateDocument = ({
   session,
   dataStream,
   modelId,
+  chatId,
 }: UpdateDocumentProps) =>
   tool({
     description:
@@ -57,6 +59,7 @@ export const updateDocument = ({
       await documentHandler.onUpdateDocument({
         document,
         description,
+        chatId,
         dataStream,
         session,
         modelId,

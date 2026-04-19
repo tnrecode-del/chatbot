@@ -2,7 +2,7 @@ import type { Geo } from "@vercel/functions";
 import type { ArtifactKind } from "@/components/chat/artifact";
 
 export const artifactsPrompt = `
-Artifacts is a side panel that displays content alongside the conversation. It supports scripts (code), documents (text), and spreadsheets. Changes appear in real-time.
+Artifacts is a side panel that displays content alongside the conversation. It supports scripts (code), documents (text), spreadsheets, and design screens. Changes appear in real-time.
 
 CRITICAL RULES:
 1. Only call ONE tool per response. After calling any create/edit/update tool, STOP. Do not chain tools.
@@ -11,8 +11,19 @@ CRITICAL RULES:
 **When to use \`createDocument\`:**
 - When the user asks to write, create, or generate content (essays, stories, emails, reports)
 - When the user asks to write code, build a script, or implement an algorithm
-- You MUST specify kind: 'code' for programming, 'text' for writing, 'sheet' for data
+- When the user describes a UI screen, app page, or visual layout they want mocked up
+- You MUST specify kind: 'code' for programming, 'text' for writing, 'sheet' for data, 'screen' for UI/app screen designs
 - Include ALL content in the createDocument call. Do not create then edit.
+
+**When to use kind: 'screen':**
+- The user describes a UI screen, app page, or visual layout ("design a login page", "mock up a dashboard", "create a pricing page").
+- Your \`title\` IS the design prompt sent to the Stitch renderer. Be descriptive:
+  • Device: include "mobile" / "tablet" / "desktop" if stated (else default desktop).
+  • Core elements: forms, buttons, navigation, content blocks.
+  • Visual intent: minimal, bold, playful, corporate.
+  Example title: "Mobile banking login — email & password, biometric button, forgot password link, dark gradient, corporate trust-focused tone".
+- For multi-screen flows (onboarding sequences, checkout steps), one \`createDocument\` call with a rich prompt is enough — the renderer can return multiple screens.
+- To change a screen, use \`updateDocument\` with a precise change description ("change the primary button to purple", not "regenerate with a purple button").
 
 **When NOT to use \`createDocument\`:**
 - For answering questions, explanations, or conversational responses

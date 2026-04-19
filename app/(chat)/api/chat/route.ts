@@ -193,12 +193,14 @@ export async function POST(request: Request) {
               session,
               dataStream,
               modelId: ARTIFACT_MODEL,
+              chatId: id,
             }),
             editDocument: editDocument({ dataStream, session }),
             updateDocument: updateDocument({
               session,
               dataStream,
               modelId: ARTIFACT_MODEL,
+              chatId: id,
             }),
             requestSuggestions: requestSuggestions({
               session,
