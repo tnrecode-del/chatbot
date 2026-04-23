@@ -20,30 +20,10 @@ export const createDocument = ({
   dataStream,
   modelId,
   chatId,
-}: CreateDocumentProps) => {
-  // Per-request cache keyed by (kind, normalized-title). Models — especially
-  // Gemini — sometimes fire createDocument multiple times for a single user
-  // ask, producing duplicate artifacts. The system prompt already says
-  // "Only call ONE tool per response", but we enforce it defensively: a
-  // second call with the same kind+title returns the first result
-  // instead of running another handler + Stitch generation.
-  const calls = new Map<
-    string,
-    Awaited<{
-      id: string;
-      title: string;
-      kind: (typeof artifactKinds)[number];
-      siblingIds: string[];
-      content: string;
-    }>
-  >();
-
-  const normalize = (value: string) =>
-    value.trim().toLowerCase().replace(/\s+/g, " ");
-
-  return tool({
+}: CreateDocumentProps) =>
+  tool({
     description:
-      "Create an artifact. You MUST specify kind: use 'code' for any programming/algorithm request (creates a script), 'text' for essays/writing (creates a document), 'sheet' for spreadsheets/data, 'screen' for UI/app screen designs. Call this at most ONCE per user turn — do not repeat.",
+      "Create an artifact. You MUST specify kind: use 'code' for any programming/algorithm request (creates a script), 'text' for essays/writing (creates a document), 'sheet' for spreadsheets/data, 'screen' for UI/app screen designs.",
     inputSchema: z.object({
       title: z.string().describe("The title of the artifact"),
       kind: z
@@ -53,11 +33,6 @@ export const createDocument = ({
         ),
     }),
     execute: async ({ title, kind }) => {
-      const dedupKey = `${kind}:${normalize(title)}`;
-      const existing = calls.get(dedupKey);
-      if (existing) {
-        return existing;
-      }
       const id = generateUUID();
 
       dataStream.write({
