@@ -1,7 +1,6 @@
 "use client";
 
 import equal from "fast-deep-equal";
-import { Download, ExternalLink } from "lucide-react";
 import {
   type MouseEvent,
   memo,
@@ -13,11 +12,6 @@ import {
 import useSWR from "swr";
 import { useArtifact } from "@/hooks/use-artifact";
 import type { Document } from "@/lib/db/schema";
-import { deviceProfile } from "@/lib/screen-device";
-import {
-  downloadScreenHtml,
-  openScreenInNewTab,
-} from "@/lib/screen-download";
 import { cn, fetcher } from "@/lib/utils";
 import type { ArtifactKind, UIArtifact } from "./artifact";
 import { CodeEditor } from "./code-editor";
@@ -30,8 +24,6 @@ import {
   LoaderIcon,
 } from "./icons";
 import { ImageEditor } from "./image-editor";
-import { ScreenContent } from "./screen-content";
-import { ScreenGenerationLoader } from "./screen-generation-loader";
 import { SpreadsheetEditor } from "./sheet-editor";
 import { Editor } from "./text-editor";
 
@@ -53,7 +45,7 @@ export function DocumentPreview({
   result,
   args,
 }: DocumentPreviewProps) {
-  const { artifact, setArtifact, metadata: artifactMetadata } = useArtifact();
+  const { artifact, setArtifact } = useArtifact();
 
   const { data: documents, isLoading: isDocumentsFetching } = useSWR<
     Document[]
@@ -103,18 +95,12 @@ export function DocumentPreview({
     }
   }, [artifact.documentId, setArtifact]);
 
-  // For screen kind we skip the dedicated `isDocumentsFetching` card —
-  // it was rendering a subtly-different chrome (shimmer header, full
-  // InlineDocumentSkeleton) than the final state, producing a visible
-  // two-flash sequence on fast generations (loader → brief empty card →
-  // loader → final iframe). Fall through to the synthetic-document path
-  // below so a single card chrome spans fetch, stream, and final render.
   const kind = result?.kind ?? args?.kind ?? artifact.kind;
-  if (isDocumentsFetching && kind !== "screen") {
+  if (isDocumentsFetching) {
     const title = result?.title ?? args?.title ?? artifact.title;
 
     return (
-      <div className="group/screen relative w-full max-w-[450px] overflow-hidden rounded-2xl border border-border/70 bg-card shadow-[var(--shadow-card)]">
+      <div className="relative w-full max-w-[450px] overflow-hidden rounded-2xl border border-border/70 bg-card shadow-[var(--shadow-card)]">
         {title ? (
           <DocumentHeader isStreaming={true} kind={kind} title={title} />
         ) : (
@@ -133,13 +119,11 @@ export function DocumentPreview({
     );
   }
 
-  // Synthesize a document from the artifact's streaming state when:
-  //   • the server is streaming content into it (existing case), OR
-  //   • SWR is still loading the real doc but we already have a kind
-  //     from the tool output — needed for screen kind so the fetch
-  //     window renders the same chrome as the final render.
+  // Synthesize a document from the artifact's streaming state so the
+  // card renders during live generation (before SWR has a persisted
+  // copy to return).
   const synthetic: Document | null =
-    artifact.status === "streaming" || (isDocumentsFetching && kind)
+    artifact.status === "streaming"
       ? {
           title: result?.title ?? args?.title ?? artifact.title,
           kind: (result?.kind ?? args?.kind ?? artifact.kind) as ArtifactKind,
@@ -147,13 +131,7 @@ export function DocumentPreview({
           id: artifact.documentId,
           createdAt: new Date(),
           userId: "noop",
-          // Pass the in-memory artifact metadata through so the inline
-          // card can size by device type during live generation (before
-          // SWR revalidates with the persisted doc).
-          metadata: (artifactMetadata ?? null) as Record<
-            string,
-            unknown
-          > | null,
+          metadata: null,
         }
       : null;
   const document: Document | null = previewDocument ?? synthetic;
@@ -312,30 +290,13 @@ const DocumentHeader = memo(PureDocumentHeader, (prevProps, nextProps) => {
 const DocumentContent = ({ document }: { document: Document }) => {
   const { artifact } = useArtifact();
 
-  // Screen kind uses a device-aware aspect ratio so a lone desktop
-  // preview doesn't get squashed into a phone-height card. Until device
-  // type is known (during the brief generation/SWR window), fall back
-  // to the same fixed 257 px height every other artifact uses —
-  // committing to a 9:16 mobile aspect by default produced an ~800 px
-  // loader for what may turn out to be a wide desktop design.
-  const isScreen = document.kind === "screen";
-  const screenDeviceType = (
-    document.metadata as { deviceType?: string } | null
-  )?.deviceType;
-  const hasKnownDevice = isScreen && !!screenDeviceType;
-
   const containerClassName = cn(
-    "overflow-hidden rounded-b-2xl border border-t-0 border-border/50 dark:bg-muted",
-    !hasKnownDevice && "h-[257px]",
+    "h-[257px] overflow-hidden rounded-b-2xl border border-t-0 border-border/50 dark:bg-muted",
     {
       "p-4 sm:px-10 sm:py-10": document.kind === "text",
-      "p-0": document.kind === "code" || isScreen,
+      "p-0": document.kind === "code",
     }
   );
-
-  const containerStyle: React.CSSProperties | undefined = hasKnownDevice
-    ? { aspectRatio: deviceProfile(screenDeviceType).aspect }
-    : undefined;
 
   const commonProps = {
     content: document.content ?? "",
@@ -349,7 +310,7 @@ const DocumentContent = ({ document }: { document: Document }) => {
   const handleSaveContent = () => null;
 
   return (
-    <div className={cn(containerClassName, "relative")} style={containerStyle}>
+    <div className={cn(containerClassName, "relative")}>
       {document.kind === "text" ? (
         <Editor {...commonProps} onSaveContent={handleSaveContent} />
       ) : document.kind === "code" ? (
@@ -373,63 +334,8 @@ const DocumentContent = ({ document }: { document: Document }) => {
           status={artifact.status}
           title={document.title}
         />
-      ) : document.kind === "screen" ? (
-        <div className="relative h-full w-full">
-          {(() => {
-            // Resolve the content to render: prefer the persisted doc
-            // content, fall back to the in-memory artifact content for
-            // the same docId. This bridges the gap between the artifact
-            // pane (which receives `data-screenDelta` in real time) and
-            // SWR (which only revalidates after `data-finish`), so the
-            // inline card stops showing a loader while the sidebar is
-            // already painting the final HTML.
-            const docContent = (document.content ?? "").length > 0
-              ? document.content ?? ""
-              : "";
-            const artifactContent =
-              artifact.documentId === document.id ? artifact.content : "";
-            const renderContent = docContent || artifactContent;
-            const importErr = (
-              document.metadata as { importError?: string } | null
-            )?.importError;
-            // Show the rich loader while we have NEITHER persisted nor
-            // streaming content AND the doc isn't flagged as failed —
-            // covers the in-flight generation window AND the post-import
-            // HTML-resolve window. Without this gating, isGenerating
-            // could flip false (artifact.content arrived) before the
-            // synthetic doc switched to using it on the same render
-            // tick, briefly painting the "Screen preview unavailable"
-            // fallback. That was the flash.
-            const showLoader = !renderContent && !importErr;
-            return (
-              <ScreenContent
-                content={renderContent}
-                deviceType={
-                  (document.metadata as { deviceType?: string } | null)
-                    ?.deviceType
-                }
-                error={importErr ?? null}
-                isGenerating={showLoader}
-                title={document.title}
-              />
-            );
-          })()}
-          {(() => {
-            const docContent = (document.content ?? "").length > 0
-              ? document.content ?? ""
-              : "";
-            const artifactContent =
-              artifact.documentId === document.id ? artifact.content : "";
-            const content = docContent || artifactContent;
-            return content ? (
-              <ScreenActions content={content} title={document.title} />
-            ) : null;
-          })()}
-        </div>
       ) : null}
-      {document.kind !== "screen" && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-muted to-transparent dark:from-muted" />
-      )}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-muted to-transparent dark:from-muted" />
       {document.kind === "code" && (
         <div className="pointer-events-none absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-muted to-transparent dark:from-muted" />
       )}
@@ -437,49 +343,3 @@ const DocumentContent = ({ document }: { document: Document }) => {
   );
 };
 
-// Hover overlay shared in spirit (not in code) with the project-group
-// cards: two icon-buttons stacked top-right that let the user pop the
-// screen open standalone or grab the raw HTML. Matches the affordances
-// that already existed on multi-screen cards.
-function ScreenActions({ content, title }: { content: string; title: string }) {
-  const handleOpen = useCallback(
-    (event: MouseEvent<HTMLButtonElement>) => {
-      event.stopPropagation();
-      event.preventDefault();
-      openScreenInNewTab(content);
-    },
-    [content]
-  );
-
-  const handleDownload = useCallback(
-    (event: MouseEvent<HTMLButtonElement>) => {
-      event.stopPropagation();
-      event.preventDefault();
-      downloadScreenHtml(content, title);
-    },
-    [content, title]
-  );
-
-  return (
-    <div className="pointer-events-none absolute top-2 right-2 z-20 flex gap-1 opacity-0 transition-opacity group-hover/screen:opacity-100">
-      <button
-        aria-label={`Open ${title} in new tab`}
-        className="pointer-events-auto flex size-7 items-center justify-center rounded-md border border-border/60 bg-background/90 text-muted-foreground shadow-sm backdrop-blur-sm transition-colors hover:text-foreground"
-        onClick={handleOpen}
-        title="Open in new tab"
-        type="button"
-      >
-        <ExternalLink className="size-3.5" />
-      </button>
-      <button
-        aria-label={`Download ${title}`}
-        className="pointer-events-auto flex size-7 items-center justify-center rounded-md border border-border/60 bg-background/90 text-muted-foreground shadow-sm backdrop-blur-sm transition-colors hover:text-foreground"
-        onClick={handleDownload}
-        title={`Download ${title}.html`}
-        type="button"
-      >
-        <Download className="size-3.5" />
-      </button>
-    </div>
-  );
-}

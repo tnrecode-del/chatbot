@@ -30,7 +30,6 @@ import {
 } from "@/lib/screen-download";
 import { cn, fetcher } from "@/lib/utils";
 import type { ArtifactKind } from "./artifact";
-import { DocumentPreview } from "./document-preview";
 import { ScreenContent } from "./screen-content";
 
 type DocumentToolOutput = {
@@ -55,12 +54,9 @@ export function DocumentPreviewGroup({
   isReadonly: boolean;
   result?: Partial<DocumentToolOutput>;
 }) {
-  // Group UI only makes sense for screen projects. Anything else goes
-  // straight through — no extra fetches, no layout changes.
-  if (result?.kind && result.kind !== "screen") {
-    return <DocumentPreview isReadonly={isReadonly} result={result} />;
-  }
-
+  // `message.tsx` routes only `kind === "screen"` results here — this
+  // component owns the entire screen rendering path (single + multi),
+  // so no non-screen fallback is needed.
   return <ScreenPreviewGroup isReadonly={isReadonly} result={result} />;
 }
 
@@ -163,10 +159,13 @@ function ScreenPreviewGroup({
   );
   const overflowCount = overflows ? allIds.length - visibleInlineIds.length : 0;
 
-  // Single-screen project: no grouping needed, fall through to standard
-  // single-doc preview.
-  if (!primaryId || siblingIds.length === 0) {
-    return <DocumentPreview isReadonly={isReadonly} result={result} />;
+  // Single-screen project (0 siblings) still flows through
+  // InlineDeviceSections so the card uses the exact same device-aware
+  // rendering, loader, content-merge, and sizing as a group card.
+  // No fall-through to DocumentPreview — that would duplicate the
+  // render path and drift apart from the grouped case.
+  if (!primaryId) {
+    return null;
   }
 
   const activeId =

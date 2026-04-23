@@ -22,3 +22,4 @@ pnpm dev
 ```
 
 App runs on http://localhost:3000.
+prod https://chatbot-murex-two-28.vercel.app/
