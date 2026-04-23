@@ -33,6 +33,7 @@ import {
   updateMessage,
 } from "@/lib/db/queries";
 import type { DBMessage } from "@/lib/db/schema";
+import { deriveAssistantMessageId } from "@/lib/derive-document-id";
 import { ChatbotError } from "@/lib/errors";
 import { checkIpRateLimit } from "@/lib/ratelimit";
 import type { ChatMessage } from "@/lib/types";
@@ -173,21 +174,55 @@ export async function POST(request: Request) {
 
     const modelMessages = await convertToModelMessages(uiMessages);
 
+    // Derive the assistant message id from the user message id that
+    // triggered this turn. Deterministic → if the client re-POSTs the
+    // same user turn (auto-resume race, transport retry, React Strict
+    // double-mount), every POST lands on the same assistant-message and
+    // therefore the same Document id. Tool calls inside that turn write
+    // version rows to one id instead of minting N orphan documents.
+    //
+    // Approval-continuation flow has no fresh user message; fall back to
+    // a random id — createDocument isn't an approvable tool so the
+    // stable-id invariant isn't needed there.
+    const assistantMessageId = message?.id
+      ? deriveAssistantMessageId(message.id)
+      : generateUUID();
+
     const stream = createUIMessageStream({
       originalMessages: isToolApprovalFlow ? uiMessages : undefined,
       execute: async ({ writer: dataStream }) => {
+        const ARTIFACT_TOOLS = [
+          "createDocument",
+          "editDocument",
+          "updateDocument",
+          "requestSuggestions",
+        ] as const;
+        const ALL_TOOLS = ["getWeather", ...ARTIFACT_TOOLS] as const;
+
         const result = streamText({
           model: getLanguageModel(DEFAULT_CHAT_MODEL),
           system: systemPrompt({ requestHints, supportsTools: true }),
           messages: modelMessages,
           stopWhen: stepCountIs(5),
-          experimental_activeTools: [
-            "getWeather",
-            "createDocument",
-            "editDocument",
-            "updateDocument",
-            "requestSuggestions",
-          ],
+          experimental_activeTools: [...ALL_TOOLS],
+          // Gemini ignores the "one tool per turn" system-prompt rule and
+          // re-fires createDocument in a loop even after success. Once any
+          // artifact-mutating tool has run this turn, gate them off so the
+          // next step has to produce text (or getWeather), not another
+          // artifact call. The stable messageId already collapses duplicate
+          // writes into versions of one Document, but this also stops the
+          // wasted model/Stitch work per re-invocation.
+          prepareStep: ({ steps }) => {
+            const alreadyMutatedArtifact = steps.some((step) =>
+              step.toolCalls.some((call) =>
+                (ARTIFACT_TOOLS as readonly string[]).includes(call.toolName)
+              )
+            );
+            if (alreadyMutatedArtifact) {
+              return { activeTools: ["getWeather"] };
+            }
+            return undefined;
+          },
           tools: {
             getWeather,
             createDocument: createDocument({
@@ -195,6 +230,7 @@ export async function POST(request: Request) {
               dataStream,
               modelId: ARTIFACT_MODEL,
               chatId: id,
+              messageId: assistantMessageId,
             }),
             editDocument: editDocument({ dataStream, session }),
             updateDocument: updateDocument({
@@ -249,15 +285,29 @@ export async function POST(request: Request) {
             }
           }
         } else if (finishedMessages.length > 0) {
+          // Pin the assistant message's id to `assistantMessageId` — the
+          // same id createDocument used as the document id — so the
+          // owning-message / owned-document relationship stays consistent
+          // on reload. Only the first assistant message in the batch is
+          // rewritten; any subsequent messages (rare) keep their
+          // SDK-generated ids.
+          let assistantRewritten = false;
           await saveMessages({
-            messages: finishedMessages.map((currentMessage) => ({
-              id: currentMessage.id,
-              role: currentMessage.role,
-              parts: currentMessage.parts,
-              createdAt: new Date(),
-              attachments: [],
-              chatId: id,
-            })),
+            messages: finishedMessages.map((currentMessage) => {
+              const shouldRewrite =
+                currentMessage.role === "assistant" && !assistantRewritten;
+              if (shouldRewrite) {
+                assistantRewritten = true;
+              }
+              return {
+                id: shouldRewrite ? assistantMessageId : currentMessage.id,
+                role: currentMessage.role,
+                parts: currentMessage.parts,
+                createdAt: new Date(),
+                attachments: [],
+                chatId: id,
+              };
+            }),
           });
         }
       },

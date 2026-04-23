@@ -119,11 +119,18 @@ export function DocumentPreview({
     );
   }
 
-  // Synthesize a document from the artifact's streaming state so the
-  // card renders during live generation (before SWR has a persisted
-  // copy to return).
+  // Synthesize a document from the artifact state so the card can
+  // render without waiting on SWR. Covers two windows:
+  //   1. during live streaming — SWR has no persisted copy yet;
+  //   2. the gap between `data-finish` (status → idle) and SWR's next
+  //      revalidation — without this the card would flash back to a
+  //      blank skeleton after the user just watched it stream in.
+  // Guarded on documentId matching `result.id` so we don't splice a
+  // different in-flight artifact into an unrelated card.
+  const matchesStreamingArtifact =
+    !!result?.id && artifact.documentId === result.id;
   const synthetic: Document | null =
-    artifact.status === "streaming"
+    matchesStreamingArtifact && !previewDocument
       ? {
           title: result?.title ?? args?.title ?? artifact.title,
           kind: (result?.kind ?? args?.kind ?? artifact.kind) as ArtifactKind,

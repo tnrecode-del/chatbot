@@ -6,13 +6,17 @@ import {
   documentHandlersByArtifactKind,
 } from "@/lib/artifacts/server";
 import type { ChatMessage } from "@/lib/types";
-import { generateUUID } from "@/lib/utils";
 
 type CreateDocumentProps = {
   session: Session;
   dataStream: UIMessageStreamWriter<ChatMessage>;
   modelId: string;
   chatId: string;
+  // Stable document id derived from the owning assistant message. Every
+  // createDocument call within the same turn reuses this id, so multiple
+  // tool firings produce version rows (PK `(id, createdAt)`) under one
+  // identity instead of orphaning N separate documents.
+  messageId: string;
 };
 
 export const createDocument = ({
@@ -20,6 +24,7 @@ export const createDocument = ({
   dataStream,
   modelId,
   chatId,
+  messageId,
 }: CreateDocumentProps) =>
   tool({
     description:
@@ -33,7 +38,7 @@ export const createDocument = ({
         ),
     }),
     execute: async ({ title, kind }) => {
-      const id = generateUUID();
+      const id = messageId;
 
       dataStream.write({
         type: "data-kind",
