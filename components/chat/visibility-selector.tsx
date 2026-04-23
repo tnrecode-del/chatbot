@@ -1,6 +1,7 @@
 "use client";
 
 import { type ReactNode, useMemo, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -9,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useChatVisibility } from "@/hooks/use-chat-visibility";
+import type { TranslationKey } from "@/lib/i18n/translations";
 import { cn } from "@/lib/utils";
 import {
   CheckCircleFillIcon,
@@ -19,22 +21,24 @@ import {
 
 export type VisibilityType = "private" | "public";
 
-const visibilities: Array<{
+type VisibilityOption = {
   id: VisibilityType;
-  label: string;
-  description: string;
+  labelKey: TranslationKey;
+  descriptionKey: TranslationKey;
   icon: ReactNode;
-}> = [
+};
+
+const visibilities: VisibilityOption[] = [
   {
     id: "private",
-    label: "Private",
-    description: "Only you can access this chat",
+    labelKey: "visibility.private",
+    descriptionKey: "visibility.private.description",
     icon: <LockIcon />,
   },
   {
     id: "public",
-    label: "Public",
-    description: "Anyone with the link can access this chat",
+    labelKey: "visibility.public",
+    descriptionKey: "visibility.public.description",
     icon: <GlobeIcon />,
   },
 ];
@@ -48,6 +52,7 @@ export function VisibilitySelector({
   selectedVisibilityType: VisibilityType;
 } & React.ComponentProps<typeof Button>) {
   const [open, setOpen] = useState(false);
+  const { t } = useI18n();
 
   const { visibilityType, setVisibilityType } = useChatVisibility({
     chatId,
@@ -75,7 +80,9 @@ export function VisibilitySelector({
           variant="outline"
         >
           {selectedVisibility?.icon}
-          <span className="md:sr-only">{selectedVisibility?.label}</span>
+          <span className="md:sr-only">
+            {selectedVisibility ? t(selectedVisibility.labelKey) : null}
+          </span>
           <ChevronDownIcon />
         </Button>
       </DropdownMenuTrigger>
@@ -93,12 +100,10 @@ export function VisibilitySelector({
             }}
           >
             <div className="flex flex-col items-start gap-1">
-              {visibility.label}
-              {visibility.description && (
-                <div className="text-muted-foreground text-xs">
-                  {visibility.description}
-                </div>
-              )}
+              {t(visibility.labelKey)}
+              <div className="text-muted-foreground text-xs">
+                {t(visibility.descriptionKey)}
+              </div>
             </div>
             <div className="text-foreground opacity-0 group-data-[active=true]/item:opacity-100 dark:text-foreground">
               <CheckCircleFillIcon />

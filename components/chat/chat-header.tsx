@@ -2,8 +2,10 @@
 
 import { PanelLeftIcon } from "lucide-react";
 import { memo } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
+import { HeaderActions } from "./header-actions";
 import { VisibilitySelector, type VisibilityType } from "./visibility-selector";
 
 function PureChatHeader({
@@ -15,15 +17,13 @@ function PureChatHeader({
   selectedVisibilityType: VisibilityType;
   isReadonly: boolean;
 }) {
-  const { state, toggleSidebar, isMobile } = useSidebar();
-
-  if (state === "collapsed" && !isMobile) {
-    return null;
-  }
+  const { toggleSidebar } = useSidebar();
+  const { t } = useI18n();
 
   return (
     <header className="sticky top-0 flex h-14 items-center gap-2 bg-sidebar px-3">
       <Button
+        aria-label={t("sidebar.openSidebar")}
         className="md:hidden"
         onClick={toggleSidebar}
         size="icon-sm"
@@ -38,6 +38,8 @@ function PureChatHeader({
           selectedVisibilityType={selectedVisibilityType}
         />
       )}
+
+      <HeaderActions />
     </header>
   );
 }

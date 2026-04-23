@@ -19,6 +19,7 @@ import {
 import { toast } from "sonner";
 import useSWR from "swr";
 import { useLocalStorage, useWindowSize } from "usehooks-ts";
+import { useI18n } from "@/components/i18n-provider";
 import type { Attachment, ChatMessage } from "@/lib/types";
 import { cn, fetcher } from "@/lib/utils";
 import {
@@ -83,6 +84,7 @@ function PureMultimodalInput({
 }) {
   const router = useRouter();
   const { setTheme, resolvedTheme } = useTheme();
+  const { t } = useI18n();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const { width } = useWindowSize();
   const hasAutoFocused = useRef(false);
@@ -137,36 +139,36 @@ function PureMultimodalInput({
         setMessages(() => []);
         break;
       case "rename":
-        toast("Rename is available from the sidebar chat menu.");
+        toast(t("slash.renameHint"));
         break;
       case "theme":
         setTheme(resolvedTheme === "dark" ? "light" : "dark");
         break;
       case "delete":
-        toast("Delete this chat?", {
+        toast(t("slash.deleteChatPrompt"), {
           action: {
-            label: "Delete",
+            label: t("common.delete"),
             onClick: () => {
               fetch(
                 `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/chat?id=${chatId}`,
                 { method: "DELETE" }
               );
               router.push("/");
-              toast.success("Chat deleted");
+              toast.success(t("slash.chatDeleted"));
             },
           },
         });
         break;
       case "purge":
-        toast("Delete all chats?", {
+        toast(t("slash.deleteAllPrompt"), {
           action: {
-            label: "Delete all",
+            label: t("sidebar.deleteAll"),
             onClick: () => {
               fetch(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/history`, {
                 method: "DELETE",
               });
               router.push("/");
-              toast.success("All chats deleted");
+              toast.success(t("sidebar.deleteAllSuccess"));
             },
           },
         });
@@ -249,9 +251,9 @@ function PureMultimodalInput({
       const { error } = await response.json();
       toast.error(error);
     } catch (_error) {
-      toast.error("Failed to upload file, please try again!");
+      toast.error(t("input.uploadFailed"));
     }
-  }, []);
+  }, [t]);
 
   const handleFileChange = useCallback(
     async (event: ChangeEvent<HTMLInputElement>) => {
@@ -271,12 +273,12 @@ function PureMultimodalInput({
           ...successfullyUploadedAttachments,
         ]);
       } catch (_error) {
-        toast.error("Failed to upload files");
+        toast.error(t("input.uploadFilesFailed"));
       } finally {
         setUploadQueue([]);
       }
     },
-    [setAttachments, uploadFile]
+    [setAttachments, uploadFile, t]
   );
 
   const handlePaste = useCallback(
@@ -317,12 +319,12 @@ function PureMultimodalInput({
           ...(successfullyUploadedAttachments as Attachment[]),
         ]);
       } catch (_error) {
-        toast.error("Failed to upload pasted image(s)");
+        toast.error(t("input.pastedImagesFailed"));
       } finally {
         setUploadQueue([]);
       }
     },
-    [setAttachments, uploadFile]
+    [setAttachments, uploadFile, t]
   );
 
   useEffect(() => {
@@ -339,7 +341,7 @@ function PureMultimodalInput({
     <div className={cn("relative flex w-full flex-col gap-4", className)}>
       {editingMessage && onCancelEdit && (
         <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
-          <span>Editing message</span>
+          <span>{t("input.editing")}</span>
           <button
             className="rounded px-1.5 py-0.5 text-muted-foreground/50 transition-colors hover:bg-muted hover:text-foreground"
             onMouseDown={(e) => {
@@ -348,7 +350,7 @@ function PureMultimodalInput({
             }}
             type="button"
           >
-            Cancel
+            {t("common.cancel")}
           </button>
         </div>
       )}
@@ -402,7 +404,7 @@ function PureMultimodalInput({
           if (status === "ready" || status === "error") {
             submitForm();
           } else {
-            toast.error("Please wait for the model to finish its response!");
+            toast.error(t("input.waitForModel"));
           }
         }}
       >
@@ -477,7 +479,7 @@ function PureMultimodalInput({
             }
           }}
           placeholder={
-            editingMessage ? "Edit your message..." : "Ask anything..."
+            editingMessage ? t("input.editPlaceholder") : t("input.placeholder")
           }
           ref={textareaRef}
           value={input}
@@ -554,6 +556,7 @@ function PureAttachmentsButton({
   status: UseChatHelpers<ChatMessage>["status"];
 }) {
   const [importOpen, setImportOpen] = useState(false);
+  const { t } = useI18n();
 
   // Don't offer Stitch import if this chat is already bound to a project
   // — the 1:1 link means a second import would be rejected server-side.
@@ -588,7 +591,7 @@ function PureAttachmentsButton({
               fileInputRef.current?.click();
             }}
           >
-            Attach file
+            {t("input.attachFile")}
           </DropdownMenuItem>
           {showStitchImport && (
             <DropdownMenuItem
@@ -597,7 +600,7 @@ function PureAttachmentsButton({
                 setImportOpen(true);
               }}
             >
-              Import from Stitch
+              {t("input.importStitch")}
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>
