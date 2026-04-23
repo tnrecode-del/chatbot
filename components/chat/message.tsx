@@ -292,12 +292,11 @@ const PurePreviewMessage = ({
         );
       }
 
-      // Route by artifact kind: screen projects (single OR multi) always
-      // go through DocumentPreviewGroup so there's one rendering path
-      // for screen cards, device-aware sizing, loaders, error states,
-      // and live-content merging. Everything else keeps the generic
-      // single-document DocumentPreview. This removes the duplicate
-      // screen render path that previously lived in both components.
+      // Route by artifact kind: screens always go through the group
+      // component (single or multi), so there's one rendering path with
+      // device-aware sizing, loaders, error states, and live-content
+      // merging. Every other artifact kind uses the generic single-doc
+      // DocumentPreview.
       if (result.kind === "screen") {
         return (
           <DocumentPreviewGroup
@@ -309,7 +308,7 @@ const PurePreviewMessage = ({
       }
 
       return (
-        <DocumentPreviewGroup
+        <DocumentPreview
           isReadonly={isReadonly}
           key={toolCallId}
           result={result}
