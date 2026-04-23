@@ -285,26 +285,44 @@ function PureArtifact({
   }
 
   // Device-aware panel width for screen artifacts:
-  //   • desktop designs want horizontal room → take 80% of the viewport
+  //   • desktop designs want the full viewport — chat hides behind so the
+  //     1440-px-native page can render close to its intended scale
   //   • tablet keeps the default 60%
-  //   • mobile designs fit comfortably in ~40%, freeing chat space
-  // Every other artifact kind uses the flat 60% default.
+  //   • mobile (390 px) reads fine in ~35%, leaving the chat visible
+  //
+  // We prefer the in-memory streaming metadata (set by data-screenMetadata
+  // during live generation) and fall back to the loaded document's own
+  // metadata. Without the document fallback, opening an existing screen
+  // from sidebar history never sees a deviceType and uses the default
+  // width — which is the bug the screenshots were hitting.
+  const screenDocMetadata = (documents?.[0]?.metadata ?? null) as {
+    deviceType?: string;
+  } | null;
   const screenDeviceType =
     artifact.kind === "screen"
-      ? (metadata as { deviceType?: string } | null | undefined)?.deviceType
+      ? ((metadata as { deviceType?: string } | null | undefined)?.deviceType ??
+        screenDocMetadata?.deviceType)
       : undefined;
+  // Panel sizing tracks the device's native authoring width so there's
+  // no empty gutter around a mobile iframe: the panel shrinks to hug the
+  // content instead of reserving a % of viewport. Fixed pixel widths are
+  // used for tablet/mobile; desktop takes whatever's left.
   const panelWidthClass = (() => {
     if (!screenDeviceType) {
       return "w-[60%]";
     }
     const lower = screenDeviceType.toLowerCase();
     if (lower.includes("desk")) {
-      return "w-[80%]";
+      return "w-full";
     }
     if (lower.includes("tab")) {
-      return "w-[60%]";
+      return "w-[820px]";
     }
-    return "w-[40%]";
+    // Mobile — strictly 420 px so the panel hugs a 390 px native iframe
+    // with a hair of breathing room. No `max-w-*` cap: on narrow
+    // viewports the fixed width wins, and min-w-0 on the parent flex
+    // row keeps the chat pane from overflowing.
+    return "w-[420px]";
   })();
 
   useEffect(() => {
@@ -467,6 +485,21 @@ function PureArtifact({
       </AnimatePresence>
     </>
   );
+
+  // Desktop screen designs want the full viewport (matching the 1440 px
+  // native width). We overlay the panel on top of the chat pane so the
+  // chat doesn't stay stuck at its flex width.
+  const isDesktopScreenArtifact =
+    artifact.kind === "screen" &&
+    !!screenDeviceType &&
+    screenDeviceType.toLowerCase().includes("desk");
+
+  // Desktop screens take the full chat pane (sidebar stays visible).
+  // We achieve this with a flex sibling that has `w-full` — combined
+  // with the chat pane's `flex-1 min-w-0`, the artifact claims all
+  // remaining horizontal space inside SidebarInset and the chat is
+  // pushed off-screen via the overflow-hidden parent.
+  // (No portal needed — we want the sidebar to remain accessible.)
 
   if (isMobile) {
     return (

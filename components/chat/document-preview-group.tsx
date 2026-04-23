@@ -337,7 +337,7 @@ const ScreenCard = memo(function ScreenCard({
     boundingBox?: DOMRect
   ) => void;
 }) {
-  const { artifact } = useArtifact();
+  const { artifact, metadata: artifactMetadata } = useArtifact();
   const { data: documents, isLoading } = useSWR<Document[]>(
     `${BASE_PATH}/api/document?id=${id}`,
     fetcher,
@@ -362,15 +362,34 @@ const ScreenCard = memo(function ScreenCard({
   );
   const document = documents?.[0];
   const title = document?.title ?? fallbackTitle;
-  const content = document?.content ?? "";
+  const docContent = document?.content ?? "";
   const metadata = document?.metadata as
     | { importError?: string; deviceType?: string }
     | null;
   const importError = metadata?.importError;
-  const deviceType = metadata?.deviceType;
+  // Device type comes from the persisted doc OR from whatever the
+  // artifact stream already set in memory (same-card, live generation).
+  // Without the artifact fallback the card uses the default mobile
+  // aspect until SWR settles, causing a visible reflow mid-generation.
+  const deviceType =
+    metadata?.deviceType ??
+    (artifact.documentId === id
+      ? (artifactMetadata as { deviceType?: string } | null | undefined)
+          ?.deviceType
+      : undefined);
+  // Merge the live artifact content when SWR's cached copy is still
+  // empty for the same id — the artifact pane paints via
+  // `data-screenDelta` as soon as the server streams it, so the group
+  // card should too instead of stalling on the persisted-doc fetch.
+  const artifactContent =
+    artifact.documentId === id ? artifact.content : "";
+  const content = docContent || artifactContent;
   const isStreamingHere =
     artifact.documentId === id && artifact.status === "streaming";
-  const isPending = !!document && !content && !importError;
+  // Only show the generation loader when we genuinely have nothing to
+  // render — neither the persisted doc content nor the live artifact
+  // content has landed and there's no error flag.
+  const isPending = !content && !importError;
 
   const handleClick = useCallback(
     (event: MouseEvent<HTMLButtonElement>) => {
@@ -400,7 +419,13 @@ const ScreenCard = memo(function ScreenCard({
           className="w-full items-stretch overflow-hidden bg-background"
           style={{ aspectRatio: deviceProfile(deviceType).aspect }}
         >
-          {isLoading ? (
+          {/* Only short-circuit to CardSkeleton while the SWR fetch is in
+              flight AND we have NO live artifact content for this id.
+              During/after a live generation, `artifactContent` is
+              populated before the doc SWR returns — without this gate
+              the card would flash an empty skeleton between the end of
+              streaming and the SWR revalidation. */}
+          {isLoading && !content ? (
             <CardSkeleton />
           ) : (
             <ScreenContent
@@ -510,6 +535,7 @@ const GalleryCard = memo(function GalleryCard({
     next: { title?: string; kind?: ArtifactKind }
   ) => void;
 }) {
+  const { artifact, metadata: artifactMetadata } = useArtifact();
   // Gallery dialog is opened on demand. If a user opens it while an
   // import is still resolving, poll for content the same way ScreenCard
   // does — otherwise the tile shows "Unavailable" permanently.
@@ -535,13 +561,24 @@ const GalleryCard = memo(function GalleryCard({
   );
   const document = documents?.[0];
   const title = document?.title ?? fallbackTitle;
-  const content = document?.content ?? "";
+  const docContent = document?.content ?? "";
   const metadata = document?.metadata as
     | { importError?: string; deviceType?: string }
     | null;
   const importError = metadata?.importError;
-  const deviceType = metadata?.deviceType;
-  const isPending = !!document && !content && !importError;
+  // Same live-content merge as ScreenCard — without it, reopening the
+  // gallery during an import shows "Unavailable" even when the artifact
+  // pane already has the HTML in memory.
+  const artifactContent =
+    artifact.documentId === id ? artifact.content : "";
+  const content = docContent || artifactContent;
+  const deviceType =
+    metadata?.deviceType ??
+    (artifact.documentId === id
+      ? (artifactMetadata as { deviceType?: string } | null | undefined)
+          ?.deviceType
+      : undefined);
+  const isPending = !content && !importError;
 
   const handleClick = useCallback(() => {
     onActivate(id, { title, kind: "screen" });

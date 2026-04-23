@@ -91,6 +91,9 @@ function ScreenArtifactContent({
     );
   }
 
+  // The artifact panel itself is sized per-device in `artifact.tsx`
+  // (mobile ~420 px, tablet ~820 px, desktop full). The iframe fills
+  // that panel and scrolls vertically — no width cap needed here.
   return (
     <div className="flex h-full w-full flex-col">
       {statusLabel ? (

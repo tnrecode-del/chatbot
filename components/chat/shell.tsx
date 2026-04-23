@@ -61,7 +61,13 @@ export function ChatShell() {
         <div
           className={cn(
             "flex min-w-0 flex-col bg-sidebar transition-[width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]",
-            isArtifactVisible ? "w-[40%]" : "w-full"
+            // When the artifact panel is open, chat yields via flex-1 so
+            // the artifact takes its device-specific fixed width and the
+            // remainder is chat. With the previous `w-[40%]`, chat
+            // claimed 40% regardless, leaving 60% for the artifact — so
+            // mobile's 420px got pinned into a ~60% window and desktop
+            // could never cover the viewport.
+            isArtifactVisible ? "flex-1" : "w-full"
           )}
         >
           <ChatHeader

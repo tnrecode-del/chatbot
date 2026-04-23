@@ -53,7 +53,7 @@ export function DocumentPreview({
   result,
   args,
 }: DocumentPreviewProps) {
-  const { artifact, setArtifact } = useArtifact();
+  const { artifact, setArtifact, metadata: artifactMetadata } = useArtifact();
 
   const { data: documents, isLoading: isDocumentsFetching } = useSWR<
     Document[]
@@ -103,8 +103,14 @@ export function DocumentPreview({
     }
   }, [artifact.documentId, setArtifact]);
 
-  if (isDocumentsFetching) {
-    const kind = result?.kind ?? args?.kind ?? artifact.kind;
+  // For screen kind we skip the dedicated `isDocumentsFetching` card —
+  // it was rendering a subtly-different chrome (shimmer header, full
+  // InlineDocumentSkeleton) than the final state, producing a visible
+  // two-flash sequence on fast generations (loader → brief empty card →
+  // loader → final iframe). Fall through to the synthetic-document path
+  // below so a single card chrome spans fetch, stream, and final render.
+  const kind = result?.kind ?? args?.kind ?? artifact.kind;
+  if (isDocumentsFetching && kind !== "screen") {
     const title = result?.title ?? args?.title ?? artifact.title;
 
     return (
@@ -120,43 +126,37 @@ export function DocumentPreview({
             <div className="w-8" />
           </div>
         )}
-        <div
-          className={cn(
-            "overflow-hidden bg-muted",
-            kind === "screen" ? "p-0" : "h-[257px] p-6"
-          )}
-          style={
-            kind === "screen"
-              ? { aspectRatio: deviceProfile(undefined).aspect }
-              : undefined
-          }
-        >
-          {kind === "screen" ? (
-            <ScreenGenerationLoader
-              label={title ? `Designing: ${title}` : "Designing…"}
-              mode="generating"
-            />
-          ) : (
-            <InlineDocumentSkeleton />
-          )}
+        <div className="h-[257px] overflow-hidden bg-muted p-6">
+          <InlineDocumentSkeleton />
         </div>
       </div>
     );
   }
 
-  const document: Document | null = previewDocument
-    ? previewDocument
-    : artifact.status === "streaming"
+  // Synthesize a document from the artifact's streaming state when:
+  //   • the server is streaming content into it (existing case), OR
+  //   • SWR is still loading the real doc but we already have a kind
+  //     from the tool output — needed for screen kind so the fetch
+  //     window renders the same chrome as the final render.
+  const synthetic: Document | null =
+    artifact.status === "streaming" || (isDocumentsFetching && kind)
       ? {
-          title: artifact.title,
-          kind: artifact.kind,
+          title: result?.title ?? args?.title ?? artifact.title,
+          kind: (result?.kind ?? args?.kind ?? artifact.kind) as ArtifactKind,
           content: artifact.content,
           id: artifact.documentId,
           createdAt: new Date(),
           userId: "noop",
-          metadata: null,
+          // Pass the in-memory artifact metadata through so the inline
+          // card can size by device type during live generation (before
+          // SWR revalidates with the persisted doc).
+          metadata: (artifactMetadata ?? null) as Record<
+            string,
+            unknown
+          > | null,
         }
       : null;
+  const document: Document | null = previewDocument ?? synthetic;
 
   if (!document) {
     return <LoadingSkeleton artifactKind={artifact.kind} />;
@@ -313,24 +313,27 @@ const DocumentContent = ({ document }: { document: Document }) => {
   const { artifact } = useArtifact();
 
   // Screen kind uses a device-aware aspect ratio so a lone desktop
-  // preview doesn't get squashed into a phone-height card — matches the
-  // per-device sizing the multi-screen grid now uses in
-  // `DocumentPreviewGroup`.
+  // preview doesn't get squashed into a phone-height card. Until device
+  // type is known (during the brief generation/SWR window), fall back
+  // to the same fixed 257 px height every other artifact uses —
+  // committing to a 9:16 mobile aspect by default produced an ~800 px
+  // loader for what may turn out to be a wide desktop design.
   const isScreen = document.kind === "screen";
   const screenDeviceType = (
     document.metadata as { deviceType?: string } | null
   )?.deviceType;
+  const hasKnownDevice = isScreen && !!screenDeviceType;
 
   const containerClassName = cn(
     "overflow-hidden rounded-b-2xl border border-t-0 border-border/50 dark:bg-muted",
-    !isScreen && "h-[257px]",
+    !hasKnownDevice && "h-[257px]",
     {
       "p-4 sm:px-10 sm:py-10": document.kind === "text",
       "p-0": document.kind === "code" || isScreen,
     }
   );
 
-  const containerStyle: React.CSSProperties | undefined = isScreen
+  const containerStyle: React.CSSProperties | undefined = hasKnownDevice
     ? { aspectRatio: deviceProfile(screenDeviceType).aspect }
     : undefined;
 
@@ -372,27 +375,56 @@ const DocumentContent = ({ document }: { document: Document }) => {
         />
       ) : document.kind === "screen" ? (
         <div className="relative h-full w-full">
-          <ScreenContent
-            content={document.content ?? ""}
-            // Show the loader for both an active artifact stream into this
-            // doc AND the post-import HTML-resolve window (empty content
-            // but no failure flag). Without the second condition the
-            // preview shows "Unavailable" during normal import.
-            isGenerating={
-              (artifact.documentId === document.id &&
-                artifact.status === "streaming") ||
-              (!document.content &&
-                !(document.metadata as { importError?: string } | null)
-                  ?.importError)
-            }
-            title={document.title}
-          />
-          {document.content && (
-            <ScreenActions
-              content={document.content}
-              title={document.title}
-            />
-          )}
+          {(() => {
+            // Resolve the content to render: prefer the persisted doc
+            // content, fall back to the in-memory artifact content for
+            // the same docId. This bridges the gap between the artifact
+            // pane (which receives `data-screenDelta` in real time) and
+            // SWR (which only revalidates after `data-finish`), so the
+            // inline card stops showing a loader while the sidebar is
+            // already painting the final HTML.
+            const docContent = (document.content ?? "").length > 0
+              ? document.content ?? ""
+              : "";
+            const artifactContent =
+              artifact.documentId === document.id ? artifact.content : "";
+            const renderContent = docContent || artifactContent;
+            const importErr = (
+              document.metadata as { importError?: string } | null
+            )?.importError;
+            // Show the rich loader while we have NEITHER persisted nor
+            // streaming content AND the doc isn't flagged as failed —
+            // covers the in-flight generation window AND the post-import
+            // HTML-resolve window. Without this gating, isGenerating
+            // could flip false (artifact.content arrived) before the
+            // synthetic doc switched to using it on the same render
+            // tick, briefly painting the "Screen preview unavailable"
+            // fallback. That was the flash.
+            const showLoader = !renderContent && !importErr;
+            return (
+              <ScreenContent
+                content={renderContent}
+                deviceType={
+                  (document.metadata as { deviceType?: string } | null)
+                    ?.deviceType
+                }
+                error={importErr ?? null}
+                isGenerating={showLoader}
+                title={document.title}
+              />
+            );
+          })()}
+          {(() => {
+            const docContent = (document.content ?? "").length > 0
+              ? document.content ?? ""
+              : "";
+            const artifactContent =
+              artifact.documentId === document.id ? artifact.content : "";
+            const content = docContent || artifactContent;
+            return content ? (
+              <ScreenActions content={content} title={document.title} />
+            ) : null;
+          })()}
         </div>
       ) : null}
       {document.kind !== "screen" && (

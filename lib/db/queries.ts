@@ -14,7 +14,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { revalidateTag } from "next/cache";
+import { updateTag } from "next/cache";
 import postgres from "postgres";
 import { documentTag } from "./document-cache";
 import type { ArtifactKind } from "@/components/chat/artifact";
@@ -426,7 +426,7 @@ export async function saveDocument({
         })
         .returning()
     );
-    revalidateTag(documentTag(id));
+    updateTag(documentTag(id));
     return inserted;
   } catch (error) {
     console.error("[db]", error);
@@ -465,7 +465,7 @@ export async function updateDocumentContent({
         )
         .returning()
     );
-    revalidateTag(documentTag(id));
+    updateTag(documentTag(id));
     return result;
   } catch (error) {
     if (error instanceof ChatbotError) {
@@ -506,7 +506,7 @@ export async function updateDocumentMetadata({
       .set({ metadata: merged })
       .where(and(eq(document.id, id), eq(document.createdAt, latest.createdAt)))
       .returning();
-    revalidateTag(documentTag(id));
+    updateTag(documentTag(id));
     return result;
   } catch (error) {
     if (error instanceof ChatbotError) {
