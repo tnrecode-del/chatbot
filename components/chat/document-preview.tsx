@@ -1,6 +1,7 @@
 "use client";
 
 import equal from "fast-deep-equal";
+import { Download, ExternalLink } from "lucide-react";
 import {
   type MouseEvent,
   memo,
@@ -12,6 +13,11 @@ import {
 import useSWR from "swr";
 import { useArtifact } from "@/hooks/use-artifact";
 import type { Document } from "@/lib/db/schema";
+import { deviceProfile } from "@/lib/screen-device";
+import {
+  downloadScreenHtml,
+  openScreenInNewTab,
+} from "@/lib/screen-download";
 import { cn, fetcher } from "@/lib/utils";
 import type { ArtifactKind, UIArtifact } from "./artifact";
 import { CodeEditor } from "./code-editor";
@@ -24,6 +30,8 @@ import {
   LoaderIcon,
 } from "./icons";
 import { ImageEditor } from "./image-editor";
+import { ScreenContent } from "./screen-content";
+import { ScreenGenerationLoader } from "./screen-generation-loader";
 import { SpreadsheetEditor } from "./sheet-editor";
 import { Editor } from "./text-editor";
 
@@ -53,7 +61,27 @@ export function DocumentPreview({
     result
       ? `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/document?id=${result.id}`
       : null,
-    fetcher
+    fetcher,
+    {
+      // Poll while content is empty (post-import, HTML still resolving).
+      // Stops as soon as content lands, OR when the server has marked the
+      // doc as errored — without that check we'd poll forever if the
+      // background `after()` resolver failed.
+      refreshInterval: (latest) => {
+        const doc = latest?.[0];
+        if (!doc) {
+          return 1500;
+        }
+        if ((doc.content ?? "").length > 0) {
+          return 0;
+        }
+        const meta = (doc.metadata ?? {}) as { importError?: unknown };
+        if (meta.importError) {
+          return 0;
+        }
+        return 1500;
+      },
+    }
   );
 
   const previewDocument = useMemo(() => documents?.[0], [documents]);
@@ -80,11 +108,11 @@ export function DocumentPreview({
     const title = result?.title ?? args?.title ?? artifact.title;
 
     return (
-      <div className="w-full max-w-[450px]">
+      <div className="group/screen relative w-full max-w-[450px] overflow-hidden rounded-2xl border border-border/70 bg-card shadow-[var(--shadow-card)]">
         {title ? (
           <DocumentHeader isStreaming={true} kind={kind} title={title} />
         ) : (
-          <div className="flex flex-row items-center justify-between gap-2 rounded-t-2xl border border-b-0 border-border/50 px-4 py-3 dark:bg-muted">
+          <div className="flex flex-row items-center justify-between gap-2 border-b border-border/40 px-4 py-3 dark:bg-muted">
             <div className="flex flex-row items-center gap-2.5">
               <div className="size-3.5 animate-pulse rounded bg-muted-foreground/15" />
               <div className="h-3.5 w-24 animate-pulse rounded bg-muted-foreground/15" />
@@ -92,8 +120,25 @@ export function DocumentPreview({
             <div className="w-8" />
           </div>
         )}
-        <div className="h-[257px] overflow-hidden rounded-b-2xl border border-t-0 border-border/50 bg-muted p-6">
-          <InlineDocumentSkeleton />
+        <div
+          className={cn(
+            "overflow-hidden bg-muted",
+            kind === "screen" ? "p-0" : "h-[257px] p-6"
+          )}
+          style={
+            kind === "screen"
+              ? { aspectRatio: deviceProfile(undefined).aspect }
+              : undefined
+          }
+        >
+          {kind === "screen" ? (
+            <ScreenGenerationLoader
+              label={title ? `Designing: ${title}` : "Designing…"}
+              mode="generating"
+            />
+          ) : (
+            <InlineDocumentSkeleton />
+          )}
         </div>
       </div>
     );
@@ -118,7 +163,7 @@ export function DocumentPreview({
   }
 
   return (
-    <div className="relative w-full max-w-[450px] cursor-pointer">
+    <div className="group/screen relative w-full max-w-[450px] cursor-pointer overflow-hidden rounded-2xl border border-border/70 bg-card shadow-[var(--shadow-card)]">
       <HitboxLayer
         hitboxRef={hitboxRef}
         result={result}
@@ -170,19 +215,31 @@ const PureHitboxLayer = ({
     (event: MouseEvent<HTMLElement>) => {
       const boundingBox = event.currentTarget.getBoundingClientRect();
 
-      setArtifact((artifact) => ({
-        ...artifact,
-        ...(result?.id && { documentId: result.id }),
-        ...(result?.title && { title: result.title }),
-        ...(result?.kind && { kind: result.kind }),
-        isVisible: true,
-        boundingBox: {
-          left: boundingBox.x,
-          top: boundingBox.y,
-          width: boundingBox.width,
-          height: boundingBox.height,
-        },
-      }));
+      setArtifact((artifact) => {
+        // If the user switches to a different document while another is
+        // streaming, reset content/status so we don't flash the in-flight
+        // loader on top of the clicked doc — SWR will repopulate content.
+        const switchingDoc = !!result?.id && result.id !== artifact.documentId;
+        const streamForDifferentDoc =
+          artifact.streamingDocumentId !== null &&
+          artifact.streamingDocumentId !== result?.id;
+        const shouldResetStream = switchingDoc && streamForDifferentDoc;
+
+        return {
+          ...artifact,
+          ...(result?.id && { documentId: result.id }),
+          ...(result?.title && { title: result.title }),
+          ...(result?.kind && { kind: result.kind }),
+          ...(shouldResetStream && { content: "", status: "idle" as const }),
+          isVisible: true,
+          boundingBox: {
+            left: boundingBox.x,
+            top: boundingBox.y,
+            width: boundingBox.width,
+            height: boundingBox.height,
+          },
+        };
+      });
     },
     [setArtifact, result]
   );
@@ -220,7 +277,7 @@ const PureDocumentHeader = ({
   kind: ArtifactKind;
   isStreaming: boolean;
 }) => (
-  <div className="flex flex-row items-center justify-between gap-2 rounded-t-2xl border border-b-0 border-border/50 px-4 py-3 dark:bg-muted">
+  <div className="flex flex-row items-center justify-between gap-2 border-b border-border/40 px-4 py-3 dark:bg-muted">
     <div className="flex flex-row items-center gap-2.5">
       <div className="text-muted-foreground">
         {isStreaming ? (
@@ -255,13 +312,27 @@ const DocumentHeader = memo(PureDocumentHeader, (prevProps, nextProps) => {
 const DocumentContent = ({ document }: { document: Document }) => {
   const { artifact } = useArtifact();
 
+  // Screen kind uses a device-aware aspect ratio so a lone desktop
+  // preview doesn't get squashed into a phone-height card — matches the
+  // per-device sizing the multi-screen grid now uses in
+  // `DocumentPreviewGroup`.
+  const isScreen = document.kind === "screen";
+  const screenDeviceType = (
+    document.metadata as { deviceType?: string } | null
+  )?.deviceType;
+
   const containerClassName = cn(
-    "h-[257px] overflow-hidden rounded-b-2xl border border-t-0 border-border/50 dark:bg-muted",
+    "overflow-hidden rounded-b-2xl border border-t-0 border-border/50 dark:bg-muted",
+    !isScreen && "h-[257px]",
     {
       "p-4 sm:px-10 sm:py-10": document.kind === "text",
-      "p-0": document.kind === "code",
+      "p-0": document.kind === "code" || isScreen,
     }
   );
+
+  const containerStyle: React.CSSProperties | undefined = isScreen
+    ? { aspectRatio: deviceProfile(screenDeviceType).aspect }
+    : undefined;
 
   const commonProps = {
     content: document.content ?? "",
@@ -275,7 +346,7 @@ const DocumentContent = ({ document }: { document: Document }) => {
   const handleSaveContent = () => null;
 
   return (
-    <div className={cn(containerClassName, "relative")}>
+    <div className={cn(containerClassName, "relative")} style={containerStyle}>
       {document.kind === "text" ? (
         <Editor {...commonProps} onSaveContent={handleSaveContent} />
       ) : document.kind === "code" ? (
@@ -299,11 +370,84 @@ const DocumentContent = ({ document }: { document: Document }) => {
           status={artifact.status}
           title={document.title}
         />
+      ) : document.kind === "screen" ? (
+        <div className="relative h-full w-full">
+          <ScreenContent
+            content={document.content ?? ""}
+            // Show the loader for both an active artifact stream into this
+            // doc AND the post-import HTML-resolve window (empty content
+            // but no failure flag). Without the second condition the
+            // preview shows "Unavailable" during normal import.
+            isGenerating={
+              (artifact.documentId === document.id &&
+                artifact.status === "streaming") ||
+              (!document.content &&
+                !(document.metadata as { importError?: string } | null)
+                  ?.importError)
+            }
+            title={document.title}
+          />
+          {document.content && (
+            <ScreenActions
+              content={document.content}
+              title={document.title}
+            />
+          )}
+        </div>
       ) : null}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-muted to-transparent dark:from-muted" />
+      {document.kind !== "screen" && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-muted to-transparent dark:from-muted" />
+      )}
       {document.kind === "code" && (
         <div className="pointer-events-none absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-muted to-transparent dark:from-muted" />
       )}
     </div>
   );
 };
+
+// Hover overlay shared in spirit (not in code) with the project-group
+// cards: two icon-buttons stacked top-right that let the user pop the
+// screen open standalone or grab the raw HTML. Matches the affordances
+// that already existed on multi-screen cards.
+function ScreenActions({ content, title }: { content: string; title: string }) {
+  const handleOpen = useCallback(
+    (event: MouseEvent<HTMLButtonElement>) => {
+      event.stopPropagation();
+      event.preventDefault();
+      openScreenInNewTab(content);
+    },
+    [content]
+  );
+
+  const handleDownload = useCallback(
+    (event: MouseEvent<HTMLButtonElement>) => {
+      event.stopPropagation();
+      event.preventDefault();
+      downloadScreenHtml(content, title);
+    },
+    [content, title]
+  );
+
+  return (
+    <div className="pointer-events-none absolute top-2 right-2 z-20 flex gap-1 opacity-0 transition-opacity group-hover/screen:opacity-100">
+      <button
+        aria-label={`Open ${title} in new tab`}
+        className="pointer-events-auto flex size-7 items-center justify-center rounded-md border border-border/60 bg-background/90 text-muted-foreground shadow-sm backdrop-blur-sm transition-colors hover:text-foreground"
+        onClick={handleOpen}
+        title="Open in new tab"
+        type="button"
+      >
+        <ExternalLink className="size-3.5" />
+      </button>
+      <button
+        aria-label={`Download ${title}`}
+        className="pointer-events-auto flex size-7 items-center justify-center rounded-md border border-border/60 bg-background/90 text-muted-foreground shadow-sm backdrop-blur-sm transition-colors hover:text-foreground"
+        onClick={handleDownload}
+        title={`Download ${title}.html`}
+        type="button"
+      >
+        <Download className="size-3.5" />
+      </button>
+    </div>
+  );
+}

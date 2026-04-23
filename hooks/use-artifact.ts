@@ -10,6 +10,7 @@ export const initialArtifactData: UIArtifact = {
   kind: "text",
   title: "",
   status: "idle",
+  streamingDocumentId: null,
   isVisible: false,
   boundingBox: {
     top: 0,

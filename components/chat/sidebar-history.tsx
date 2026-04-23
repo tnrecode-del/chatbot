@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { usePathname, useRouter } from "next/navigation";
 import type { User } from "next-auth";
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import useSWRInfinite from "swr/infinite";
 import {
@@ -118,6 +119,11 @@ export function SidebarHistory({ user }: { user: User | undefined }) {
   const router = useRouter();
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  // Rows currently being deleted on the server. We DON'T remove them from
+  // the SWR cache until the DELETE confirms — instead we show a loading
+  // state on the row so an undelivered request doesn't briefly hide a
+  // chat that's actually still there.
+  const [deletingIds, setDeletingIds] = useState<Set<string>>(() => new Set());
 
   const hasReachedEnd = paginatedChatHistories
     ? paginatedChatHistories.some((page) => page.hasMore === false)
@@ -127,31 +133,61 @@ export function SidebarHistory({ user }: { user: User | undefined }) {
     ? paginatedChatHistories.every((page) => page.chats.length === 0)
     : false;
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     const chatToDelete = deleteId;
+    if (!chatToDelete) return;
     const isCurrentChat = pathname === `/chat/${chatToDelete}`;
 
-    setShowDeleteDialog(false);
-
-    if (isCurrentChat) {
-      router.replace("/");
-    }
-
-    mutate((chatHistories) => {
-      if (chatHistories) {
-        return chatHistories.map((chatHistory) => ({
-          ...chatHistory,
-          chats: chatHistory.chats.filter((chat) => chat.id !== chatToDelete),
-        }));
-      }
+    // Commit the deleting-state paint synchronously BEFORE kicking off
+    // the fetch. Without `flushSync`, React batches this setState with
+    // the cache drop in `finally`/success path — if the DELETE is fast
+    // (<50ms) the user never sees the loading row at all.
+    flushSync(() => {
+      setShowDeleteDialog(false);
+      setDeletingIds((prev) => {
+        const next = new Set(prev);
+        next.add(chatToDelete);
+        return next;
+      });
     });
 
-    fetch(
-      `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/chat?id=${chatToDelete}`,
-      { method: "DELETE" }
-    );
+    try {
+      const res = await fetch(
+        `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/chat?id=${chatToDelete}`,
+        { method: "DELETE" }
+      );
+      if (!res.ok) throw new Error(`Delete failed: ${res.status}`);
 
-    toast.success("Chat deleted");
+      // Server confirmed — drop the row from the paginated cache and (only
+      // now) navigate away if the deleted chat was the active one. We
+      // don't revalidate on the network because the local mutation is
+      // already authoritative.
+      await mutate(
+        (chatHistories) =>
+          chatHistories?.map((chatHistory) => ({
+            ...chatHistory,
+            chats: chatHistory.chats.filter((c) => c.id !== chatToDelete),
+          })),
+        { revalidate: false }
+      );
+      if (isCurrentChat) {
+        router.replace("/");
+      }
+      toast.success("Chat deleted");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to delete chat"
+      );
+      // Re-fetch so the row's apparent state is whatever the server says.
+      await mutate();
+    } finally {
+      setDeletingIds((prev) => {
+        if (!prev.has(chatToDelete)) return prev;
+        const next = new Set(prev);
+        next.delete(chatToDelete);
+        return next;
+      });
+    }
   };
 
   if (!user) {
@@ -237,6 +273,7 @@ export function SidebarHistory({ user }: { user: User | undefined }) {
                           <ChatItem
                             chat={chat}
                             isActive={chat.id === id}
+                            isDeleting={deletingIds.has(chat.id)}
                             key={chat.id}
                             onDelete={(chatId) => {
                               setDeleteId(chatId);
@@ -257,6 +294,7 @@ export function SidebarHistory({ user }: { user: User | undefined }) {
                           <ChatItem
                             chat={chat}
                             isActive={chat.id === id}
+                            isDeleting={deletingIds.has(chat.id)}
                             key={chat.id}
                             onDelete={(chatId) => {
                               setDeleteId(chatId);
@@ -277,6 +315,7 @@ export function SidebarHistory({ user }: { user: User | undefined }) {
                           <ChatItem
                             chat={chat}
                             isActive={chat.id === id}
+                            isDeleting={deletingIds.has(chat.id)}
                             key={chat.id}
                             onDelete={(chatId) => {
                               setDeleteId(chatId);
@@ -297,6 +336,7 @@ export function SidebarHistory({ user }: { user: User | undefined }) {
                           <ChatItem
                             chat={chat}
                             isActive={chat.id === id}
+                            isDeleting={deletingIds.has(chat.id)}
                             key={chat.id}
                             onDelete={(chatId) => {
                               setDeleteId(chatId);
@@ -317,6 +357,7 @@ export function SidebarHistory({ user }: { user: User | undefined }) {
                           <ChatItem
                             chat={chat}
                             isActive={chat.id === id}
+                            isDeleting={deletingIds.has(chat.id)}
                             key={chat.id}
                             onDelete={(chatId) => {
                               setDeleteId(chatId);

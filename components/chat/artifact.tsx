@@ -21,7 +21,7 @@ import { textArtifact } from "@/artifacts/text/client";
 import { useArtifact } from "@/hooks/use-artifact";
 import type { Document, Vote } from "@/lib/db/schema";
 import type { Attachment, ChatMessage } from "@/lib/types";
-import { fetcher } from "@/lib/utils";
+import { cn, fetcher } from "@/lib/utils";
 import { useSidebar } from "../ui/sidebar";
 import { ArtifactActions } from "./artifact-actions";
 import { ArtifactCloseButton } from "./artifact-close-button";
@@ -46,6 +46,11 @@ export type UIArtifact = {
   content: string;
   isVisible: boolean;
   status: "streaming" | "idle";
+  // The document id the current server stream is writing to. When the user
+  // clicks a previous preview, `documentId` changes but `streamingDocumentId`
+  // keeps pointing at the in-flight doc so we can ignore deltas that don't
+  // belong to the viewed artifact.
+  streamingDocumentId: string | null;
   boundingBox: {
     top: number;
     left: number;
@@ -265,7 +270,11 @@ function PureArtifact({
       : true;
 
   const { width: windowWidth, height: windowHeight } = useWindowSize();
-  const isMobile = windowWidth ? windowWidth < 768 : false;
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+  const isMobile = mounted && windowWidth ? windowWidth < 768 : false;
 
   const artifactDefinition = artifactDefinitions.find(
     (definition) => definition.kind === artifact.kind
@@ -274,6 +283,29 @@ function PureArtifact({
   if (!artifactDefinition) {
     throw new Error("Artifact definition not found!");
   }
+
+  // Device-aware panel width for screen artifacts:
+  //   • desktop designs want horizontal room → take 80% of the viewport
+  //   • tablet keeps the default 60%
+  //   • mobile designs fit comfortably in ~40%, freeing chat space
+  // Every other artifact kind uses the flat 60% default.
+  const screenDeviceType =
+    artifact.kind === "screen"
+      ? (metadata as { deviceType?: string } | null | undefined)?.deviceType
+      : undefined;
+  const panelWidthClass = (() => {
+    if (!screenDeviceType) {
+      return "w-[60%]";
+    }
+    const lower = screenDeviceType.toLowerCase();
+    if (lower.includes("desk")) {
+      return "w-[80%]";
+    }
+    if (lower.includes("tab")) {
+      return "w-[60%]";
+    }
+    return "w-[40%]";
+  })();
 
   useEffect(() => {
     if (artifact.documentId !== "init" && artifactDefinition.initialize) {
@@ -308,21 +340,36 @@ function PureArtifact({
   const artifactPanel = (
     <>
       {sidebarState !== "collapsed" && (
-        <div className="flex h-[calc(3.5rem+1px)] shrink-0 items-center justify-between border-b border-border/50 px-4">
-          <div className="flex items-center gap-3">
-            <ArtifactCloseButton />
-            <div className="flex flex-col gap-0.5">
-              <div className="text-sm font-semibold leading-tight tracking-tight">
-                {artifact.title}
-              </div>
-              <div className="flex items-center gap-2">
+        <div
+          className="flex h-[calc(3.5rem+1px)] shrink-0 items-center gap-3 border-b border-border/50 px-4"
+          style={{ minWidth: 0, overflow: "hidden" }}
+        >
+          <ArtifactCloseButton />
+          <div
+            className="flex flex-col gap-0.5"
+            style={{ minWidth: 0, flex: "1 1 0%", overflow: "hidden" }}
+          >
+            <div
+              className="text-sm font-semibold leading-tight tracking-tight"
+              style={{
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+                minWidth: 0,
+                maxWidth: "100%",
+              }}
+              title={artifact.title}
+            >
+              {artifact.title}
+            </div>
+              <div className="flex min-w-0 items-center gap-2">
                 {isContentDirty ? (
                   <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <div className="size-1.5 animate-pulse rounded-full bg-amber-500" />
                     Saving...
                   </div>
                 ) : document ? (
-                  <div className="text-xs text-muted-foreground">
+                  <div className="min-w-0 truncate text-xs text-muted-foreground">
                     {`Updated ${formatDistance(new Date(document.createdAt), new Date(), { addSuffix: true })}`}
                   </div>
                 ) : artifact.status === "streaming" ? (
@@ -342,7 +389,6 @@ function PureArtifact({
                 )}
               </div>
             </div>
-          </div>
         </div>
       )}
       <div
@@ -453,7 +499,10 @@ function PureArtifact({
 
   return (
     <div
-      className="flex h-dvh w-[60%] shrink-0 flex-col overflow-hidden border-l border-border/50 bg-sidebar transition-[width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
+      className={cn(
+        "flex h-dvh min-w-0 shrink-0 flex-col overflow-hidden border-l border-border/50 bg-sidebar transition-[width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]",
+        panelWidthClass
+      )}
       data-testid="artifact"
     >
       {artifactPanel}

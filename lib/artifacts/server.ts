@@ -37,17 +37,32 @@ export type UpdateDocumentCallbackProps = {
 
 export type HandlerResult =
   | string
-  | { content: string; metadata?: Record<string, unknown> };
+  | {
+      content: string;
+      metadata?: Record<string, unknown>;
+      // Additional documents the handler created as a side-effect of this
+      // call (e.g. Stitch returning a whole project of screens). These IDs
+      // flow back to the tool output so the chat message can render all
+      // screens together as a group.
+      siblingIds?: string[];
+    };
+
+export type CreateDocumentResult = {
+  siblingIds: string[];
+};
 
 export type DocumentHandler<T = ArtifactKind> = {
   kind: T;
-  onCreateDocument: (args: CreateDocumentCallbackProps) => Promise<void>;
+  onCreateDocument: (
+    args: CreateDocumentCallbackProps
+  ) => Promise<CreateDocumentResult>;
   onUpdateDocument: (args: UpdateDocumentCallbackProps) => Promise<void>;
 };
 
 function normalizeHandlerResult(result: HandlerResult): {
   content: string;
   metadata?: Record<string, unknown>;
+  siblingIds?: string[];
 } {
   if (typeof result === "string") {
     return { content: result };
@@ -57,8 +72,12 @@ function normalizeHandlerResult(result: HandlerResult): {
 
 export function createDocumentHandler<T extends ArtifactKind>(config: {
   kind: T;
-  onCreateDocument: (params: CreateDocumentCallbackProps) => Promise<HandlerResult>;
-  onUpdateDocument: (params: UpdateDocumentCallbackProps) => Promise<HandlerResult>;
+  onCreateDocument: (
+    params: CreateDocumentCallbackProps
+  ) => Promise<HandlerResult>;
+  onUpdateDocument: (
+    params: UpdateDocumentCallbackProps
+  ) => Promise<HandlerResult>;
 }): DocumentHandler<T> {
   return {
     kind: config.kind,
@@ -85,7 +104,7 @@ export function createDocumentHandler<T extends ArtifactKind>(config: {
         });
       }
 
-      return;
+      return { siblingIds: result.siblingIds ?? [] };
     },
     onUpdateDocument: async (args: UpdateDocumentCallbackProps) => {
       const result = normalizeHandlerResult(

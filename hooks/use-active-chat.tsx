@@ -163,13 +163,34 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => {
-    if (loadedChatIds.current.has(chatId)) {
+    if (!chatData?.messages) {
       return;
     }
-    if (chatData?.messages) {
+    const incoming = chatData.messages as ChatMessage[];
+    // First load for this chat — seed messages and remember we've done it.
+    if (!loadedChatIds.current.has(chatId)) {
       loadedChatIds.current.add(chatId);
-      setMessages(chatData.messages);
+      setMessages(incoming);
+      return;
     }
+    // Already loaded. Accept a re-sync only when the server is a strict
+    // superset of our local state by message ID — that's the background-
+    // writer case (e.g. Stitch import). During a normal user send the
+    // client briefly has optimistic messages the server hasn't persisted
+    // yet; comparing IDs rather than length prevents us from clobbering
+    // them even when both sides happen to have the same count.
+    setMessages((current) => {
+      const incomingIds = new Set(incoming.map((m) => m.id));
+      for (const m of current) {
+        if (!incomingIds.has(m.id)) {
+          return current;
+        }
+      }
+      // Only adopt the server copy when it has at least one new message —
+      // otherwise there's nothing to sync and we avoid a pointless
+      // re-render.
+      return incoming.length > current.length ? incoming : current;
+    });
   }, [chatId, chatData?.messages, setMessages]);
 
   const prevChatIdRef = useRef(chatId);
@@ -201,10 +222,10 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
   }, [sendMessage, chatId]);
 
   useAutoResume({
+    chatId,
     autoResume: !isNewChat && !!chatData,
     initialMessages,
     resumeStream,
-    setMessages,
   });
 
   const isReadonly = isNewChat ? false : (chatData?.isReadonly ?? false);

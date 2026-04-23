@@ -1,50 +1,42 @@
 "use client";
 
 import type { UseChatHelpers } from "@ai-sdk/react";
-import { useEffect } from "react";
-import { useDataStream } from "@/components/chat/data-stream-provider";
+import { useEffect, useRef } from "react";
 import type { ChatMessage } from "@/lib/types";
 
 export type UseAutoResumeParams = {
+  chatId: string;
   autoResume: boolean;
   initialMessages: ChatMessage[];
   resumeStream: UseChatHelpers<ChatMessage>["resumeStream"];
-  setMessages: UseChatHelpers<ChatMessage>["setMessages"];
 };
 
 export function useAutoResume({
+  chatId,
   autoResume,
   initialMessages,
   resumeStream,
-  setMessages,
 }: UseAutoResumeParams) {
-  const { dataStream } = useDataStream();
+  const resumedForChatRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!autoResume) {
       return;
     }
-
-    const mostRecentMessage = initialMessages.at(-1);
-
-    if (mostRecentMessage?.role === "user") {
-      resumeStream();
-    }
-  }, [autoResume, initialMessages.at, resumeStream]);
-
-  useEffect(() => {
-    if (!dataStream) {
-      return;
-    }
-    if (dataStream.length === 0) {
+    if (resumedForChatRef.current === chatId) {
       return;
     }
 
-    const dataPart = dataStream[0];
-
-    if (dataPart.type === "data-appendMessage") {
-      const message = JSON.parse(dataPart.data);
-      setMessages([...initialMessages, message]);
+    // Only attempt resume if the server might still be generating — i.e.
+    // the last persisted message is the user's (assistant message is saved
+    // in onFinish, so during streaming it isn't in the DB yet).
+    const mostRecent = initialMessages.at(-1);
+    if (mostRecent?.role !== "user") {
+      resumedForChatRef.current = chatId;
+      return;
     }
-  }, [dataStream, initialMessages, setMessages]);
+
+    resumedForChatRef.current = chatId;
+    resumeStream();
+  }, [chatId, autoResume, initialMessages, resumeStream]);
 }

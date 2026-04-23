@@ -68,7 +68,7 @@ export const createDocument = ({
         throw new Error(`No document handler found for kind: ${kind}`);
       }
 
-      await documentHandler.onCreateDocument({
+      const { siblingIds } = await documentHandler.onCreateDocument({
         id,
         title,
         chatId,
@@ -83,6 +83,7 @@ export const createDocument = ({
         id,
         title,
         kind,
+        siblingIds,
         content:
           kind === "code"
             ? "A script was created and is now visible to the user."

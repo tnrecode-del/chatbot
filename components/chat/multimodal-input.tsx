@@ -17,9 +17,10 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
+import useSWR from "swr";
 import { useLocalStorage, useWindowSize } from "usehooks-ts";
 import type { Attachment, ChatMessage } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import { cn, fetcher } from "@/lib/utils";
 import {
   PromptInput,
   PromptInputFooter,
@@ -28,7 +29,14 @@ import {
   PromptInputTools,
 } from "../ai-elements/prompt-input";
 import { Button } from "../ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../ui/dropdown-menu";
 import { PaperclipIcon, StopIcon } from "./icons";
+import { StitchImportDialog } from "./integrations/stitch-import-dialog";
 import { PreviewAttachment } from "./preview-attachment";
 import {
   type SlashCommand,
@@ -477,6 +485,7 @@ function PureMultimodalInput({
         <PromptInputFooter className="px-3 pb-3">
           <PromptInputTools>
             <AttachmentsButton
+              chatId={chatId}
               fileInputRef={fileInputRef}
               status={status}
             />
@@ -536,25 +545,69 @@ export const MultimodalInput = memo(
 );
 
 function PureAttachmentsButton({
+  chatId,
   fileInputRef,
   status,
 }: {
+  chatId: string;
   fileInputRef: React.MutableRefObject<HTMLInputElement | null>;
   status: UseChatHelpers<ChatMessage>["status"];
 }) {
+  const [importOpen, setImportOpen] = useState(false);
+
+  // Don't offer Stitch import if this chat is already bound to a project
+  // — the 1:1 link means a second import would be rejected server-side.
+  // Wait for the SWR fetch to actually resolve before showing the option,
+  // otherwise it flickers in for already-bound chats during the loading
+  // window and the user could click through to a doomed import dialog.
+  const { data: chatInfo } = useSWR<{ stitchProjectId: string | null }>(
+    `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/messages?chatId=${chatId}`,
+    fetcher,
+    { revalidateOnFocus: false }
+  );
+  const showStitchImport = chatInfo !== undefined && !chatInfo.stitchProjectId;
+
   return (
-    <Button
-      className="h-7 w-7 rounded-lg border border-border/40 p-1 text-foreground transition-colors hover:border-border hover:text-foreground"
-      data-testid="attachments-button"
-      disabled={status !== "ready"}
-      onClick={(event) => {
-        event.preventDefault();
-        fileInputRef.current?.click();
-      }}
-      variant="ghost"
-    >
-      <PaperclipIcon size={14} style={{ width: 14, height: 14 }} />
-    </Button>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            className="h-7 w-7 rounded-lg border border-border/40 p-1 text-foreground transition-colors hover:border-border hover:text-foreground"
+            data-testid="attachments-button"
+            disabled={status !== "ready"}
+            type="button"
+            variant="ghost"
+          >
+            <PaperclipIcon size={14} style={{ width: 14, height: 14 }} />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="min-w-[180px]">
+          <DropdownMenuItem
+            onSelect={(event) => {
+              event.preventDefault();
+              fileInputRef.current?.click();
+            }}
+          >
+            Attach file
+          </DropdownMenuItem>
+          {showStitchImport && (
+            <DropdownMenuItem
+              onSelect={(event) => {
+                event.preventDefault();
+                setImportOpen(true);
+              }}
+            >
+              Import from Stitch
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <StitchImportDialog
+        chatId={chatId}
+        onOpenChange={setImportOpen}
+        open={importOpen}
+      />
+    </>
   );
 }
 

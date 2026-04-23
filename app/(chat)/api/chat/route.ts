@@ -45,7 +45,8 @@ export const maxDuration = 60;
 function getStreamContext() {
   try {
     return createResumableStreamContext({ waitUntil: after });
-  } catch (_) {
+  } catch (error) {
+    console.error("[resume] failed to create stream context:", error);
     return null;
   }
 }
@@ -269,20 +270,25 @@ export async function POST(request: Request) {
       stream,
       async consumeSseStream({ stream: sseStream }) {
         if (!process.env.REDIS_URL) {
+          console.log("[resume] POST: REDIS_URL not set, skipping registration");
           return;
         }
         try {
           const streamContext = getStreamContext();
-          if (streamContext) {
-            const streamId = generateId();
-            await createStreamId({ streamId, chatId: id });
-            await streamContext.createNewResumableStream(
-              streamId,
-              () => sseStream
-            );
+          if (!streamContext) {
+            console.log("[resume] POST: getStreamContext() returned null");
+            return;
           }
-        } catch (_) {
-          /* non-critical */
+          const streamId = generateUUID();
+          await createStreamId({ streamId, chatId: id });
+          console.log("[resume] POST: created stream id", streamId);
+          await streamContext.createNewResumableStream(
+            streamId,
+            () => sseStream
+          );
+          console.log("[resume] POST: registered stream", streamId, "with Redis");
+        } catch (error) {
+          console.error("[resume] POST: registration failed:", error);
         }
       },
     });
@@ -296,6 +302,59 @@ export async function POST(request: Request) {
     console.error("Unhandled error in chat API:", error, { vercelId });
     return new ChatbotError("offline:chat").toResponse();
   }
+}
+
+export async function PATCH(request: Request) {
+  const session = await auth();
+  if (!session?.user?.id) {
+    return new ChatbotError("unauthorized:chat").toResponse();
+  }
+
+  // Defensive: id must be a UUID (any string would be valid SQL via Drizzle
+  // but we don't want unbounded values flowing into queries). Title length
+  // is capped to keep the sidebar layout sane.
+  const UUID_RE =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  let id: string;
+  let title: string;
+  try {
+    const body = (await request.json()) as { id?: unknown; title?: unknown };
+    if (typeof body.id !== "string" || typeof body.title !== "string") {
+      throw new Error("invalid body");
+    }
+    if (!UUID_RE.test(body.id)) {
+      throw new Error("invalid id");
+    }
+    id = body.id;
+    title = body.title.trim();
+  } catch {
+    return new ChatbotError("bad_request:api", "Invalid payload").toResponse();
+  }
+
+  if (!title) {
+    return new ChatbotError(
+      "bad_request:api",
+      "Title cannot be empty"
+    ).toResponse();
+  }
+  if (title.length > 200) {
+    return new ChatbotError(
+      "bad_request:api",
+      "Title is too long"
+    ).toResponse();
+  }
+
+  const existing = await getChatById({ id });
+  if (!existing) {
+    return new ChatbotError("not_found:chat").toResponse();
+  }
+  if (existing.userId !== session.user.id) {
+    return new ChatbotError("forbidden:chat").toResponse();
+  }
+
+  await updateChatTitleById({ chatId: id, title });
+  return Response.json({ id, title }, { status: 200 });
 }
 
 export async function DELETE(request: Request) {

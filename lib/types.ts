@@ -43,7 +43,29 @@ export type CustomUIDataTypes = {
     deviceType?: string;
     projectId?: string;
   };
+  screenSibling: {
+    // The document ID the primary `createDocument` call reserved — used
+    // to associate streamed siblings with their group on the client.
+    primaryId: string;
+    id: string;
+    title: string;
+    // Present when Stitch told us the device bucket (desktop / tablet /
+    // mobile). Clients use this for per-device grouping/sizing.
+    deviceType?: string;
+  };
   screenRequiresAuth: { provider: "stitch" };
+  screenRequiresLogin: { provider: "stitch" };
+  // Persisted into the assistant message after a Stitch project import
+  // completes. Replaces the previous approach of synthesizing a fake
+  // `tool-createDocument` message — which risked confusing tool-replay
+  // (the model never actually called `createDocument`) and the
+  // `tool-approval` flow (no matching `toolCallId`).
+  stitchImport: {
+    primaryId: string;
+    primaryTitle: string;
+    siblingIds: string[];
+    projectTitle: string;
+  };
   suggestion: Suggestion;
   appendMessage: string;
   id: string;

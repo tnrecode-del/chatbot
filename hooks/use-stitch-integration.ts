@@ -13,6 +13,8 @@ export type StitchProject = {
   name: string;
   title?: string;
   createdAt?: string;
+  project_id?: string;
+  id?: string;
 };
 
 const OPEN_EVENT = "stitch:connect-open";
@@ -22,13 +24,6 @@ export function openStitchConnectModal() {
     return;
   }
   window.dispatchEvent(new CustomEvent(OPEN_EVENT));
-}
-
-export function useStitchConnectTrigger(onOpen: () => void) {
-  if (typeof window === "undefined") {
-    return;
-  }
-  // Callers wrap this in useEffect in their own components.
 }
 
 export const STITCH_CONNECT_OPEN_EVENT = OPEN_EVENT;
@@ -46,13 +41,19 @@ export function useStitchIntegration(): {
   return { data, isLoading, mutate };
 }
 
-export function useStitchProjects(enabled: boolean): {
+export function useStitchProjects(
+  enabled: boolean,
+  options?: { unboundOnly?: boolean }
+): {
   data: { projects: StitchProject[] } | undefined;
   isLoading: boolean;
   mutate: KeyedMutator<{ projects: StitchProject[] }>;
 } {
+  const url = options?.unboundOnly
+    ? `${BASE}/projects?unbound=1`
+    : `${BASE}/projects`;
   const { data, isLoading, mutate } = useSWR<{ projects: StitchProject[] }>(
-    enabled ? `${BASE}/projects` : null,
+    enabled ? url : null,
     fetcher,
     { revalidateOnFocus: false, dedupingInterval: 5 * 60 * 1000 }
   );

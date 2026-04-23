@@ -23,7 +23,7 @@ CRITICAL RULES:
   • Visual intent: minimal, bold, playful, corporate.
   Example title: "Mobile banking login — email & password, biometric button, forgot password link, dark gradient, corporate trust-focused tone".
 - For multi-screen flows (onboarding sequences, checkout steps), one \`createDocument\` call with a rich prompt is enough — the renderer can return multiple screens.
-- To change a screen, use \`updateDocument\` with a precise change description ("change the primary button to purple", not "regenerate with a purple button").
+- To change a screen, use \`updateDocument\` with a precise change description (e.g. "change the primary button to purple").
 
 **When NOT to use \`createDocument\`:**
 - For answering questions, explanations, or conversational responses

@@ -62,6 +62,7 @@ function PureDocumentToolResult({
           title: result.title,
           isVisible: true,
           status: "idle",
+          streamingDocumentId: currentArtifact.streamingDocumentId,
           boundingBox,
         }));
       }}

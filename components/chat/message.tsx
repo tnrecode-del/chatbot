@@ -12,9 +12,11 @@ import {
   ToolInput,
   ToolOutput,
 } from "../ai-elements/tool";
+import { useArtifactSelector } from "@/hooks/use-artifact";
 import { useDataStream } from "./data-stream-provider";
 import { DocumentToolResult } from "./document";
 import { DocumentPreview } from "./document-preview";
+import { DocumentPreviewGroup } from "./document-preview-group";
 import { SparklesIcon } from "./icons";
 import { MessageActions } from "./message-actions";
 import { MessageReasoning } from "./message-reasoning";
@@ -49,6 +51,16 @@ const PurePreviewMessage = ({
   );
 
   useDataStream();
+
+  // Snapshot the streaming artifact id/title/kind so the in-progress
+  // tool-createDocument part can render its inline preview eagerly,
+  // without waiting for the full tool result. Selector keeps this from
+  // re-rendering the whole message on every artifact change.
+  const streamingArtifact = useArtifactSelector((a) => ({
+    streamingDocumentId: a.streamingDocumentId,
+    title: a.title,
+    kind: a.kind,
+  }));
 
   const isUser = message.role === "user";
   const isAssistant = message.role === "assistant";
@@ -218,6 +230,26 @@ const PurePreviewMessage = ({
       );
     }
 
+    // Stitch project import emits this custom UI part rather than a
+    // synthesized `tool-createDocument` (which the model never actually
+    // called). Render it through the same group component so import and
+    // generation flows share one display path.
+    if (type === "data-stitchImport") {
+      const data = part.data;
+      return (
+        <DocumentPreviewGroup
+          isReadonly={isReadonly}
+          key={`stitch-${data.primaryId}`}
+          result={{
+            id: data.primaryId,
+            title: data.primaryTitle,
+            kind: "screen",
+            siblingIds: data.siblingIds,
+          }}
+        />
+      );
+    }
+
     if (type === "tool-createDocument") {
       const { toolCallId } = part;
 
@@ -232,11 +264,39 @@ const PurePreviewMessage = ({
         );
       }
 
+      // While the tool is still executing, the canonical `part.output`
+      // is undefined — but the screen handler has already streamed
+      // `data-id` (sets streamingDocumentId) and is streaming sibling
+      // events as each HTML resolves. Synthesize a result from the
+      // artifact stream so cards/loaders pop in eagerly instead of
+      // waiting for the entire generation to finish.
+      const synthetic =
+        !part.output && streamingArtifact.streamingDocumentId
+          ? {
+              id: streamingArtifact.streamingDocumentId,
+              title: streamingArtifact.title || part.input?.title || "",
+              kind: streamingArtifact.kind,
+            }
+          : undefined;
+      const result = part.output ?? synthetic;
+
+      if (!result) {
+        // No artifact stream yet — show a minimal in-flight indicator.
+        return (
+          <div
+            className="flex w-fit items-center gap-2 rounded-xl border bg-background px-3 py-2 text-muted-foreground text-sm"
+            key={toolCallId}
+          >
+            <Shimmer>{`Creating "${part.input?.title ?? ""}"`}</Shimmer>
+          </div>
+        );
+      }
+
       return (
-        <DocumentPreview
+        <DocumentPreviewGroup
           isReadonly={isReadonly}
           key={toolCallId}
-          result={part.output}
+          result={result}
         />
       );
     }

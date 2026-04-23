@@ -6,9 +6,9 @@ type Entitlements = {
 
 export const entitlementsByUserType: Record<UserType, Entitlements> = {
   guest: {
-    maxMessagesPerHour: 10,
+    maxMessagesPerHour: 30,
   },
   regular: {
-    maxMessagesPerHour: 10,
+    maxMessagesPerHour: 30,
   },
 };
