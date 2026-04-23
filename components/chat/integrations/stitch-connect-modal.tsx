@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { useI18n } from "@/components/i18n-provider";
 import {
   Dialog,
   DialogContent,
@@ -25,6 +26,7 @@ export function StitchConnectModal() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { mutate } = useStitchIntegration();
+  const { t } = useI18n();
 
   useEffect(() => {
     const handler = () => setOpen(true);
@@ -51,16 +53,16 @@ export function StitchConnectModal() {
       const body = await res.json();
 
       if (!res.ok || !body.connected) {
-        setError(body.error ?? "Failed to connect Stitch");
+        setError(body.error ?? t("stitchConnect.failed"));
         return;
       }
 
       await mutate();
       setApiKey("");
       setOpen(false);
-      toast.success("Stitch connected");
+      toast.success(t("stitchConnect.connectedToast"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Network error");
+      setError(err instanceof Error ? err.message : t("stitchConnect.networkError"));
     } finally {
       setSubmitting(false);
     }
@@ -70,9 +72,9 @@ export function StitchConnectModal() {
     <Dialog onOpenChange={setOpen} open={open}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Connect Stitch</DialogTitle>
+          <DialogTitle>{t("stitchConnect.title")}</DialogTitle>
           <DialogDescription>
-            Paste your Stitch API key to generate design screens. Get a key from{" "}
+            {t("stitchConnect.descriptionPrefix")}
             <a
               className="underline hover:no-underline"
               href="https://stitch.withgoogle.com/"
@@ -80,8 +82,8 @@ export function StitchConnectModal() {
               target="_blank"
             >
               stitch.withgoogle.com
-            </a>{" "}
-            → Settings → API Keys.
+            </a>
+            {t("stitchConnect.descriptionSuffix")}
           </DialogDescription>
         </DialogHeader>
 
@@ -105,10 +107,10 @@ export function StitchConnectModal() {
               type="button"
               variant="ghost"
             >
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button disabled={submitting || !apiKey.trim()} type="submit">
-              {submitting ? "Connecting..." : "Test & Connect"}
+              {submitting ? t("stitchConnect.submitting") : t("stitchConnect.submit")}
             </Button>
           </DialogFooter>
         </form>

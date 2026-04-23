@@ -2,6 +2,7 @@ import type { UseChatHelpers } from "@ai-sdk/react";
 import type { DataUIPart } from "ai";
 import type { ComponentType, Dispatch, ReactNode, SetStateAction } from "react";
 import type { Suggestion } from "@/lib/db/schema";
+import type { TranslationKey } from "@/lib/i18n/translations";
 import type { ChatMessage, CustomUIDataTypes } from "@/lib/types";
 import type { UIArtifact } from "./artifact";
 
@@ -19,6 +20,7 @@ type ArtifactAction<M = any> = {
   icon: ReactNode;
   label?: string;
   description: string;
+  descriptionKey?: TranslationKey;
   onClick: (context: ArtifactActionContext<M>) => Promise<void> | void;
   isDisabled?: (context: ArtifactActionContext<M>) => boolean;
 };
@@ -29,6 +31,7 @@ export type ArtifactToolbarContext = {
 
 export type ArtifactToolbarItem = {
   description: string;
+  descriptionKey?: TranslationKey;
   icon: ReactNode;
   onClick: (context: ArtifactToolbarContext) => void;
 };

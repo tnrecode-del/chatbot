@@ -2,6 +2,7 @@ import { toast } from "sonner";
 import { Artifact } from "@/components/chat/create-artifact";
 import { CopyIcon, RedoIcon, UndoIcon } from "@/components/chat/icons";
 import { ImageEditor } from "@/components/chat/image-editor";
+import { tr } from "@/lib/i18n/runtime";
 
 export const imageArtifact = new Artifact({
   kind: "image",
@@ -21,6 +22,7 @@ export const imageArtifact = new Artifact({
     {
       icon: <UndoIcon size={18} />,
       description: "View Previous version",
+      descriptionKey: "artifact.viewPrevious",
       onClick: ({ handleVersionChange }) => {
         handleVersionChange("prev");
       },
@@ -35,6 +37,7 @@ export const imageArtifact = new Artifact({
     {
       icon: <RedoIcon size={18} />,
       description: "View Next version",
+      descriptionKey: "artifact.viewNext",
       onClick: ({ handleVersionChange }) => {
         handleVersionChange("next");
       },
@@ -49,6 +52,7 @@ export const imageArtifact = new Artifact({
     {
       icon: <CopyIcon size={18} />,
       description: "Copy image to clipboard",
+      descriptionKey: "artifact.copyToClipboard",
       onClick: ({ content }) => {
         const img = new Image();
         img.src = `data:image/png;base64,${content}`;
@@ -68,7 +72,7 @@ export const imageArtifact = new Artifact({
           }, "image/png");
         };
 
-        toast.success("Copied image to clipboard!");
+        toast.success(tr("artifact.copiedImage"));
       },
     },
   ],

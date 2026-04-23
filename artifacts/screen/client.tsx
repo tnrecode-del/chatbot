@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 import { Artifact } from "@/components/chat/create-artifact";
+import { tr } from "@/lib/i18n/runtime";
 import { DocumentSkeleton } from "@/components/chat/document-skeleton";
 import { ScreenGenerationLoader } from "@/components/chat/screen-generation-loader";
 import { useArtifact } from "@/hooks/use-artifact";
@@ -179,9 +180,9 @@ export const screenArtifact = new Artifact<"screen", ScreenArtifactMetadata>({
     }
 
     if (streamPart.type === "data-screenRequiresLogin") {
-      toast("Sign in to generate design screens", {
+      toast(tr("artifact.signInToGenerate"), {
         action: {
-          label: "Sign in",
+          label: tr("artifact.signIn"),
           onClick: redirectToLogin,
         },
       });

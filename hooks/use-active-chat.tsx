@@ -21,6 +21,7 @@ import { useDataStream } from "@/components/chat/data-stream-provider";
 import { getChatHistoryPaginationKey } from "@/components/chat/sidebar-history";
 import { toast } from "@/components/chat/toast";
 import type { VisibilityType } from "@/components/chat/visibility-selector";
+import { tr } from "@/lib/i18n/runtime";
 import { useAutoResume } from "@/hooks/use-auto-resume";
 import type { Vote } from "@/lib/db/schema";
 import { ChatbotError } from "@/lib/errors";
@@ -150,7 +151,7 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
       } else {
         toast({
           type: "error",
-          description: error.message || "Oops, an error occurred!",
+          description: error.message || tr("chat.genericError"),
         });
       }
     },

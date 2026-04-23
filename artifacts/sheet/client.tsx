@@ -9,6 +9,7 @@ import {
   UndoIcon,
 } from "@/components/chat/icons";
 import { SpreadsheetEditor } from "@/components/chat/sheet-editor";
+import { tr } from "@/lib/i18n/runtime";
 
 type Metadata = Record<string, never>;
 
@@ -41,6 +42,7 @@ export const sheetArtifact = new Artifact<"sheet", Metadata>({
     {
       icon: <UndoIcon size={18} />,
       description: "View Previous version",
+      descriptionKey: "artifact.viewPrevious",
       onClick: ({ handleVersionChange }) => {
         handleVersionChange("prev");
       },
@@ -55,6 +57,7 @@ export const sheetArtifact = new Artifact<"sheet", Metadata>({
     {
       icon: <RedoIcon size={18} />,
       description: "View Next version",
+      descriptionKey: "artifact.viewNext",
       onClick: ({ handleVersionChange }) => {
         handleVersionChange("next");
       },
@@ -69,6 +72,7 @@ export const sheetArtifact = new Artifact<"sheet", Metadata>({
     {
       icon: <CopyIcon />,
       description: "Copy as .csv",
+      descriptionKey: "artifact.copyCsv",
       onClick: ({ content }) => {
         const parsed = parse<string[]>(content, { skipEmptyLines: true });
 
@@ -79,13 +83,14 @@ export const sheetArtifact = new Artifact<"sheet", Metadata>({
         const cleanedCsv = unparse(nonEmptyRows);
 
         navigator.clipboard.writeText(cleanedCsv);
-        toast.success("Copied csv to clipboard!");
+        toast.success(tr("artifact.copiedCsv"));
       },
     },
   ],
   toolbar: [
     {
       description: "Format and clean data",
+      descriptionKey: "artifact.formatCleanData",
       icon: <SparklesIcon />,
       onClick: ({ sendMessage }) => {
         sendMessage({
@@ -98,6 +103,7 @@ export const sheetArtifact = new Artifact<"sheet", Metadata>({
     },
     {
       description: "Analyze and visualize data",
+      descriptionKey: "artifact.analyzeVisualize",
       icon: <LineChartIcon />,
       onClick: ({ sendMessage }) => {
         sendMessage({

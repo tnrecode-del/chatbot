@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useSWRConfig } from "swr";
 import { unstable_serialize } from "swr/infinite";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -54,12 +55,11 @@ export function StitchImportDialog({
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isImporting, setIsImporting] = useState(false);
+  const { t } = useI18n();
 
   const connected = integration?.connected === true;
   const projects = data?.projects ?? [];
 
-  // Reset selection whenever the dialog reopens or the project list changes,
-  // so a stale selection from a previous open can't be auto-imported.
   useEffect(() => {
     if (!open) {
       setSelectedId(null);
@@ -77,7 +77,7 @@ export function StitchImportDialog({
     }
     const projectId = getProjectId(selectedProject);
     if (!projectId) {
-      toast.error("Invalid project");
+      toast.error(t("stitchImport.invalidProject"));
       return;
     }
     setIsImporting(true);
@@ -94,13 +94,9 @@ export function StitchImportDialog({
       if (!response.ok) {
         const payload = await response
           .json()
-          .catch(() => ({ error: "Import failed" }));
-        throw new Error(payload.error ?? "Import failed");
+          .catch(() => ({ error: t("stitchImport.importFailed") }));
+        throw new Error(payload.error ?? t("stitchImport.importFailed"));
       }
-      // Refresh server state BEFORE closing/navigating so the chat the user
-      // lands on already has the new messages painted on first frame —
-      // dialog-await ensures the assistant's `data-stitchImport` part is
-      // already persisted by the time we navigate.
       await Promise.all([
         mutate(messagesKey),
         mutate(unstable_serialize(getChatHistoryPaginationKey)),
@@ -109,9 +105,10 @@ export function StitchImportDialog({
       onOpenChange(false);
       router.push(`/chat/${chatId}`);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Import failed");
+      toast.error(
+        error instanceof Error ? error.message : t("stitchImport.importFailed")
+      );
       setIsImporting(false);
-      // Leave the dialog open so the user can retry or cancel cleanly.
     }
   }
 
@@ -119,17 +116,14 @@ export function StitchImportDialog({
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Import Stitch project</DialogTitle>
-          <DialogDescription>
-            Pick a project to link to this chat. All of its screens will be
-            loaded as a group.
-          </DialogDescription>
+          <DialogTitle>{t("stitchImport.title")}</DialogTitle>
+          <DialogDescription>{t("stitchImport.description")}</DialogDescription>
         </DialogHeader>
 
         {!connected ? (
           <div className="flex flex-col items-start gap-3 py-4">
             <p className="text-sm text-muted-foreground">
-              Connect Stitch first to import existing projects.
+              {t("stitchImport.connectFirst")}
             </p>
             <Button
               onClick={() => {
@@ -138,7 +132,7 @@ export function StitchImportDialog({
               }}
               type="button"
             >
-              Connect Stitch
+              {t("stitchImport.connectButton")}
             </Button>
           </div>
         ) : isLoading ? (
@@ -147,11 +141,11 @@ export function StitchImportDialog({
           </div>
         ) : projects.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">
-            All your Stitch projects are already linked to a chat.
+            {t("stitchImport.allLinked")}
           </p>
         ) : (
           <ul
-            aria-label="Stitch projects"
+            aria-label={t("stitchImport.listAriaLabel")}
             className="max-h-[320px] overflow-y-auto py-1"
             role="radiogroup"
           >
@@ -179,7 +173,7 @@ export function StitchImportDialog({
                   >
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-medium text-foreground">
-                        {project.title ?? projectId ?? "Untitled project"}
+                        {project.title ?? projectId ?? t("stitchImport.untitled")}
                       </div>
                       {projectId && (
                         <div className="truncate text-[11px] text-muted-foreground">
@@ -204,7 +198,7 @@ export function StitchImportDialog({
             type="button"
             variant="ghost"
           >
-            Cancel
+            {t("common.cancel")}
           </Button>
           {connected && projects.length > 0 && (
             <Button
@@ -215,10 +209,10 @@ export function StitchImportDialog({
               {isImporting ? (
                 <>
                   <Loader2 className="mr-2 size-4 animate-spin" />
-                  Importing…
+                  {t("stitchImport.importing")}
                 </>
               ) : (
-                "Import"
+                t("stitchImport.import")
               )}
             </Button>
           )}

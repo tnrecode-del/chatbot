@@ -13,6 +13,7 @@ import {
   ToolOutput,
 } from "../ai-elements/tool";
 import { useArtifactSelector } from "@/hooks/use-artifact";
+import { useI18n } from "@/components/i18n-provider";
 import { useDataStream } from "./data-stream-provider";
 import { DocumentToolResult } from "./document";
 import { DocumentPreview } from "./document-preview";
@@ -46,6 +47,7 @@ const PurePreviewMessage = ({
   requiresScrollPadding: boolean;
   onEdit?: (message: ChatMessage) => void;
 }) => {
+  const { t } = useI18n();
   const attachmentsFromMessage = message.parts.filter(
     (part) => part.type === "file"
   );
@@ -459,6 +461,7 @@ const PurePreviewMessage = ({
 export const PreviewMessage = PurePreviewMessage;
 
 export const ThinkingMessage = () => {
+  const { t } = useI18n();
   return (
     <div
       className="group/message w-full"
@@ -474,7 +477,7 @@ export const ThinkingMessage = () => {
 
         <div className="flex h-[calc(13px*1.65)] items-center text-[13px] leading-[1.65]">
           <Shimmer className="font-medium" duration={1}>
-            Thinking...
+            {t("message.thinking")}
           </Shimmer>
         </div>
       </div>

@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useSWRConfig } from "swr";
 import { unstable_serialize } from "swr/infinite";
+import { useI18n } from "@/components/i18n-provider";
 import { useChatVisibility } from "@/hooks/use-chat-visibility";
 import type { Chat } from "@/lib/db/schema";
 import {
@@ -51,6 +52,7 @@ const PureChatItem = ({
     initialVisibilityType: chat.visibility,
   });
   const { mutate } = useSWRConfig();
+  const { t } = useI18n();
 
   const [isRenaming, setIsRenaming] = useState(false);
   const [draftTitle, setDraftTitle] = useState(chat.title);
@@ -105,10 +107,14 @@ const PureChatItem = ({
       );
       if (!res.ok) {
         const payload = await res.json().catch(() => ({}));
-        throw new Error(payload.message ?? payload.error ?? "Rename failed");
+        throw new Error(
+          payload.message ?? payload.error ?? t("historyItem.renameFailed")
+        );
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Rename failed");
+      toast.error(
+        error instanceof Error ? error.message : t("historyItem.renameFailed")
+      );
       await mutate(key);
     }
   }, [chat.id, chat.title, draftTitle, mutate]);
@@ -136,7 +142,7 @@ const PureChatItem = ({
             className="size-3.5 shrink-0 animate-spin text-sidebar-foreground/70"
           />
           <span className="truncate line-through">{chat.title}</span>
-          <span className="sr-only">Deleting chat</span>
+          <span className="sr-only">{t("history.deletingSr")}</span>
         </div>
       </SidebarMenuItem>
     );
@@ -147,7 +153,7 @@ const PureChatItem = ({
       {isRenaming ? (
         <div className="flex h-8 items-center px-2">
           <input
-            aria-label="Rename chat"
+            aria-label={t("historyItem.renameAriaLabel")}
             className="w-full rounded-md border border-sidebar-border bg-sidebar-accent px-1.5 py-0.5 text-[13px] text-sidebar-foreground outline-none ring-1 ring-sidebar-ring/40"
             onBlur={() => {
               void commitRename();
@@ -193,7 +199,7 @@ const PureChatItem = ({
               showOnHover={!isActive}
             >
               <MoreHorizontalIcon />
-              <span className="sr-only">More</span>
+              <span className="sr-only">{t("historyItem.more")}</span>
             </SidebarMenuAction>
           </DropdownMenuTrigger>
 
@@ -203,12 +209,12 @@ const PureChatItem = ({
               onSelect={() => setIsRenaming(true)}
             >
               <PencilEditIcon />
-              <span>Rename</span>
+              <span>{t("historyItem.rename")}</span>
             </DropdownMenuItem>
             <DropdownMenuSub>
               <DropdownMenuSubTrigger className="cursor-pointer">
                 <ShareIcon />
-                <span>Share</span>
+                <span>{t("historyItem.share")}</span>
               </DropdownMenuSubTrigger>
               <DropdownMenuPortal>
                 <DropdownMenuSubContent>
@@ -220,7 +226,7 @@ const PureChatItem = ({
                   >
                     <div className="flex flex-row items-center gap-2">
                       <LockIcon size={12} />
-                      <span>Private</span>
+                      <span>{t("visibility.private")}</span>
                     </div>
                     {visibilityType === "private" ? (
                       <CheckCircleFillIcon />
@@ -234,7 +240,7 @@ const PureChatItem = ({
                   >
                     <div className="flex flex-row items-center gap-2">
                       <GlobeIcon />
-                      <span>Public</span>
+                      <span>{t("visibility.public")}</span>
                     </div>
                     {visibilityType === "public" ? (
                       <CheckCircleFillIcon />
@@ -249,7 +255,7 @@ const PureChatItem = ({
               variant="destructive"
             >
               <TrashIcon />
-              <span>Delete</span>
+              <span>{t("historyItem.delete")}</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

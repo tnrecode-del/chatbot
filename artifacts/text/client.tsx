@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 import { Artifact } from "@/components/chat/create-artifact";
+import { tr } from "@/lib/i18n/runtime";
 import { DiffView } from "@/components/chat/diffview";
 import { DocumentSkeleton } from "@/components/chat/document-skeleton";
 import {
@@ -103,6 +104,7 @@ export const textArtifact = new Artifact<"text", TextArtifactMetadata>({
     {
       icon: <ClockRewind size={18} />,
       description: "View changes",
+      descriptionKey: "artifact.viewChanges",
       onClick: ({ handleVersionChange }) => {
         handleVersionChange("toggle");
       },
@@ -117,6 +119,7 @@ export const textArtifact = new Artifact<"text", TextArtifactMetadata>({
     {
       icon: <UndoIcon size={18} />,
       description: "View Previous version",
+      descriptionKey: "artifact.viewPrevious",
       onClick: ({ handleVersionChange }) => {
         handleVersionChange("prev");
       },
@@ -131,6 +134,7 @@ export const textArtifact = new Artifact<"text", TextArtifactMetadata>({
     {
       icon: <RedoIcon size={18} />,
       description: "View Next version",
+      descriptionKey: "artifact.viewNext",
       onClick: ({ handleVersionChange }) => {
         handleVersionChange("next");
       },
@@ -145,9 +149,10 @@ export const textArtifact = new Artifact<"text", TextArtifactMetadata>({
     {
       icon: <CopyIcon size={18} />,
       description: "Copy to clipboard",
+      descriptionKey: "artifact.copyToClipboard",
       onClick: ({ content }) => {
         navigator.clipboard.writeText(content);
-        toast.success("Copied to clipboard!");
+        toast.success(tr("messageActions.copied"));
       },
     },
   ],
@@ -155,6 +160,7 @@ export const textArtifact = new Artifact<"text", TextArtifactMetadata>({
     {
       icon: <PenIcon />,
       description: "Add final polish",
+      descriptionKey: "artifact.addFinalPolish",
       onClick: ({ sendMessage }) => {
         sendMessage({
           role: "user",
@@ -170,6 +176,7 @@ export const textArtifact = new Artifact<"text", TextArtifactMetadata>({
     {
       icon: <MessageIcon />,
       description: "Request suggestions",
+      descriptionKey: "artifact.requestSuggestions",
       onClick: ({ sendMessage }) => {
         sendMessage({
           role: "user",

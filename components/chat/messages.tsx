@@ -2,6 +2,7 @@ import type { UseChatHelpers } from "@ai-sdk/react";
 import { ArrowDownIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useMessages } from "@/hooks/use-messages";
+import { useI18n } from "@/components/i18n-provider";
 import type { Vote } from "@/lib/db/schema";
 import type { ChatMessage } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -36,6 +37,7 @@ function PureMessages({
   isLoading,
   onEditMessage,
 }: MessagesProps) {
+  const { t } = useI18n();
   const {
     containerRef: messagesContainerRef,
     endRef: messagesEndRef,
@@ -109,7 +111,7 @@ function PureMessages({
       </div>
 
       <button
-        aria-label="Scroll to bottom"
+        aria-label={t("messages.scrollToBottom")}
         className={`absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center rounded-full border border-border/50 bg-card/90 px-3.5 shadow-[var(--shadow-float)] backdrop-blur-lg transition-all duration-200 h-7 text-[10px] ${
           isAtBottom
             ? "pointer-events-none scale-90 opacity-0"

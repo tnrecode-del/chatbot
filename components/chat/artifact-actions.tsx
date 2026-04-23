@@ -1,5 +1,7 @@
 import { memo, useState } from "react";
 import { toast } from "sonner";
+import { useI18n } from "@/components/i18n-provider";
+import type { TranslationKey } from "@/lib/i18n/translations";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { artifactDefinitions, type UIArtifact } from "./artifact";
@@ -25,6 +27,7 @@ function PureArtifactActions({
   setMetadata,
 }: ArtifactActionsProps) {
   const [isLoading, setIsLoading] = useState(false);
+  const { t } = useI18n();
 
   const artifactDefinition = artifactDefinitions.find(
     (definition) => definition.kind === artifact.kind
@@ -75,7 +78,7 @@ function PureArtifactActions({
                   try {
                     await Promise.resolve(action.onClick(actionContext));
                   } catch (_error) {
-                    toast.error("Failed to execute action");
+                    toast.error(t("artifact.actionFailed"));
                   } finally {
                     setIsLoading(false);
                   }
@@ -86,7 +89,9 @@ function PureArtifactActions({
               </button>
             </TooltipTrigger>
             <TooltipContent side="left" sideOffset={8}>
-              {action.description}
+              {action.descriptionKey
+                ? t(action.descriptionKey as TranslationKey)
+                : action.description}
             </TooltipContent>
           </Tooltip>
         );

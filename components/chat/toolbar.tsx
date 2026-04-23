@@ -20,6 +20,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useI18n } from "@/components/i18n-provider";
 import type { ChatMessage } from "@/lib/types";
 import { type ArtifactKind, artifactDefinitions } from "./artifact";
 import type { ArtifactToolbarItem } from "./create-artifact";
@@ -253,6 +254,7 @@ export const Tools = ({
   isAnimating: boolean;
   tools: ArtifactToolbarItem[];
 }) => {
+  const { t } = useI18n();
   return (
     <motion.div
       animate={{ opacity: 1, scale: 1 }}
@@ -262,7 +264,7 @@ export const Tools = ({
     >
       {[...tools].reverse().map((tool) => (
         <Tool
-          description={tool.description}
+          description={tool.descriptionKey ? t(tool.descriptionKey) : tool.description}
           icon={tool.icon}
           isAnimating={isAnimating}
           key={tool.description}

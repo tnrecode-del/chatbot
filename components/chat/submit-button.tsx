@@ -1,9 +1,8 @@
 "use client";
 
 import { useFormStatus } from "react-dom";
-
 import { LoaderIcon } from "@/components/chat/icons";
-
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "../ui/button";
 
 export function SubmitButton({
@@ -14,6 +13,7 @@ export function SubmitButton({
   isSuccessful: boolean;
 }) {
   const { pending } = useFormStatus();
+  const { t } = useI18n();
 
   return (
     <Button
@@ -31,7 +31,7 @@ export function SubmitButton({
       )}
 
       <output aria-live="polite" className="sr-only">
-        {pending || isSuccessful ? "Loading" : "Submit form"}
+        {pending || isSuccessful ? t("auth.loadingSr") : t("auth.submitFormSr")}
       </output>
     </Button>
   );

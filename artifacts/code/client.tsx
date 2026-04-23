@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 import { CodeEditor } from "@/components/chat/code-editor";
+import { tr } from "@/lib/i18n/runtime";
 import {
   Console,
   type ConsoleOutput,
@@ -116,6 +117,7 @@ export const codeArtifact = new Artifact<"code", Metadata>({
       icon: <PlayIcon size={18} />,
       label: "Run",
       description: "Execute code",
+      descriptionKey: "artifact.executeCode",
       onClick: async ({ content, setMetadata }) => {
         const runId = generateUUID();
         const outputContent: ConsoleOutputContent[] = [];
@@ -217,6 +219,7 @@ export const codeArtifact = new Artifact<"code", Metadata>({
     {
       icon: <UndoIcon size={18} />,
       description: "View Previous version",
+      descriptionKey: "artifact.viewPrevious",
       onClick: ({ handleVersionChange }) => {
         handleVersionChange("prev");
       },
@@ -231,6 +234,7 @@ export const codeArtifact = new Artifact<"code", Metadata>({
     {
       icon: <RedoIcon size={18} />,
       description: "View Next version",
+      descriptionKey: "artifact.viewNext",
       onClick: ({ handleVersionChange }) => {
         handleVersionChange("next");
       },
@@ -245,9 +249,10 @@ export const codeArtifact = new Artifact<"code", Metadata>({
     {
       icon: <CopyIcon size={18} />,
       description: "Copy code to clipboard",
+      descriptionKey: "artifact.copyCode",
       onClick: ({ content }) => {
         navigator.clipboard.writeText(content);
-        toast.success("Copied to clipboard!");
+        toast.success(tr("messageActions.copied"));
       },
     },
   ],
@@ -255,6 +260,7 @@ export const codeArtifact = new Artifact<"code", Metadata>({
     {
       icon: <MessageIcon />,
       description: "Add comments",
+      descriptionKey: "artifact.addComments",
       onClick: ({ sendMessage }) => {
         sendMessage({
           role: "user",
@@ -270,6 +276,7 @@ export const codeArtifact = new Artifact<"code", Metadata>({
     {
       icon: <LogsIcon />,
       description: "Add logs",
+      descriptionKey: "artifact.addLogs",
       onClick: ({ sendMessage }) => {
         sendMessage({
           role: "user",

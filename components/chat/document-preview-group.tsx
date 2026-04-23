@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useArtifact } from "@/hooks/use-artifact";
+import { useI18n } from "@/components/i18n-provider";
 import { useScreenGroupMetadata } from "@/hooks/use-screen-group-metadata";
 import { useScreenSiblings } from "@/hooks/use-screen-siblings";
 import type { Document } from "@/lib/db/schema";
@@ -336,6 +337,7 @@ const ScreenCard = memo(function ScreenCard({
     boundingBox?: DOMRect
   ) => void;
 }) {
+  const { t } = useI18n();
   const { artifact, metadata: artifactMetadata } = useArtifact();
   const { data: documents, isLoading } = useSWR<Document[]>(
     `${BASE_PATH}/api/document?id=${id}`,
@@ -359,7 +361,10 @@ const ScreenCard = memo(function ScreenCard({
       },
     }
   );
-  const document = documents?.[0];
+  // `/api/document?id=X` returns every version (ascending by createdAt);
+  // tail = latest revision. Taking `[0]` would freeze the card on the
+  // original content after any edit.
+  const document = documents?.at(-1);
   const title = document?.title ?? fallbackTitle;
   const docContent = document?.content ?? "";
   const metadata = document?.metadata as
@@ -408,7 +413,7 @@ const ScreenCard = memo(function ScreenCard({
       )}
     >
       <button
-        aria-label={`Open ${title}`}
+        aria-label={t("artifact.openTitle").replace("{title}", title)}
         aria-pressed={isActive}
         className="flex w-full cursor-pointer flex-col text-left"
         onClick={handleClick}
@@ -454,16 +459,22 @@ const ScreenCard = memo(function ScreenCard({
       {content && (
         <div className="pointer-events-none absolute top-1.5 right-1.5 z-10 flex gap-1 opacity-0 transition-opacity group-hover/card:opacity-100">
           <CardActionButton
-            ariaLabel={`Open ${title} in new tab`}
+            ariaLabel={t("artifact.openTitleInNewTab").replace(
+              "{title}",
+              title
+            )}
             icon={<ExternalLink className="size-3" />}
             onClick={(event) => openHtmlInNewTab(event, content)}
-            tooltip="Open in new tab"
+            tooltip={t("artifact.openInNewTab")}
           />
           <CardActionButton
-            ariaLabel={`Download ${title}`}
+            ariaLabel={t("artifact.downloadTitle").replace("{title}", title)}
             icon={<Download className="size-3" />}
             onClick={(event) => downloadHtml(event, content, title)}
-            tooltip={`Download ${title}.html`}
+            tooltip={t("artifact.downloadTitleHtml").replace(
+              "{title}",
+              title
+            )}
           />
         </div>
       )}
@@ -494,18 +505,23 @@ function ScreenGalleryDialog({
     next: { title?: string; kind?: ArtifactKind }
   ) => void;
 }) {
+  const { t } = useI18n();
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent className="sm:max-w-6xl">
         <DialogHeader>
-          <DialogTitle>All screens ({ids.length})</DialogTitle>
+          <DialogTitle>
+            {t("artifact.allScreens").replace("{count}", String(ids.length))}
+          </DialogTitle>
         </DialogHeader>
         <div className="max-h-[70vh] overflow-y-auto">
           <div className="grid grid-cols-2 gap-3 p-1 sm:grid-cols-3 md:grid-cols-4">
             {ids.map((id) => (
               <GalleryCard
                 fallbackTitle={
-                  id === primaryId ? (primaryTitle ?? "Screen") : "Screen"
+                  id === primaryId
+                    ? (primaryTitle ?? t("artifact.screenFallback"))
+                    : t("artifact.screenFallback")
                 }
                 id={id}
                 isActive={id === activeId}
@@ -534,6 +550,7 @@ const GalleryCard = memo(function GalleryCard({
     next: { title?: string; kind?: ArtifactKind }
   ) => void;
 }) {
+  const { t } = useI18n();
   const { artifact, metadata: artifactMetadata } = useArtifact();
   // Gallery dialog is opened on demand. If a user opens it while an
   // import is still resolving, poll for content the same way ScreenCard
@@ -558,7 +575,8 @@ const GalleryCard = memo(function GalleryCard({
       },
     }
   );
-  const document = documents?.[0];
+  // Latest revision, not oldest — see ScreenCard above for the rationale.
+  const document = documents?.at(-1);
   const title = document?.title ?? fallbackTitle;
   const docContent = document?.content ?? "";
   const metadata = document?.metadata as
@@ -593,7 +611,7 @@ const GalleryCard = memo(function GalleryCard({
       )}
     >
       <button
-        aria-label={`Open ${title}`}
+        aria-label={t("artifact.openTitle").replace("{title}", title)}
         aria-pressed={isActive}
         className="flex flex-col text-left"
         onClick={handleClick}
@@ -629,16 +647,22 @@ const GalleryCard = memo(function GalleryCard({
       {content && (
         <div className="pointer-events-none absolute top-1.5 right-1.5 z-10 flex gap-1 opacity-0 transition-opacity group-hover/gcard:opacity-100">
           <CardActionButton
-            ariaLabel={`Open ${title} in new tab`}
+            ariaLabel={t("artifact.openTitleInNewTab").replace(
+              "{title}",
+              title
+            )}
             icon={<ExternalLink className="size-3" />}
             onClick={(event) => openHtmlInNewTab(event, content)}
-            tooltip="Open in new tab"
+            tooltip={t("artifact.openInNewTab")}
           />
           <CardActionButton
-            ariaLabel={`Download ${title}`}
+            ariaLabel={t("artifact.downloadTitle").replace("{title}", title)}
             icon={<Download className="size-3" />}
             onClick={(event) => downloadHtml(event, content, title)}
-            tooltip={`Download ${title}.html`}
+            tooltip={t("artifact.downloadTitleHtml").replace(
+              "{title}",
+              title
+            )}
           />
         </div>
       )}
