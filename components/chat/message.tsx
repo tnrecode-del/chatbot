@@ -107,9 +107,30 @@ const PurePreviewMessage = ({
     { text: "", isStreaming: false, rendered: false }
   ) ?? { text: "", isStreaming: false, rendered: false };
 
+  // When the model fires `createDocument` multiple times in a single
+  // turn (which Gemini sometimes does despite the "Only call ONE tool
+  // per response" rule), we collapse to the first one. Storage still
+  // has the extra doc rows, but the UI shows a single card instead of
+  // three near-identical previews stacked on top of each other.
+  let renderedCreateDocument = false;
+  let renderedStitchImport = false;
+
   const parts = message.parts?.map((part, index) => {
     const { type } = part;
     const key = `message-${message.id}-part-${index}`;
+
+    if (type === "tool-createDocument") {
+      if (renderedCreateDocument) {
+        return null;
+      }
+      renderedCreateDocument = true;
+    }
+    if (type === "data-stitchImport") {
+      if (renderedStitchImport) {
+        return null;
+      }
+      renderedStitchImport = true;
+    }
 
     if (type === "reasoning") {
       if (!mergedReasoning.rendered && mergedReasoning.text) {
