@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { deviceProfile } from "@/lib/screen-device";
-import { ScreenGenerationLoader } from "./screen-generation-loader";
 
 // Stitch screens are designed at a per-device native width (mobile 390,
 // tablet 820, desktop 1440). The iframe renders at the native width and
@@ -14,12 +13,14 @@ export const NATIVE_MOBILE_WIDTH = 390;
 type ScreenContentProps = {
   content: string;
   title: string;
-  // When true and `content` is empty, render the rich generation loader
-  // instead of the "unavailable" fallback. Used during live generation /
-  // post-import HTML resolution.
+  // When true and `content` is empty, render a plain shimmer skeleton
+  // that matches the inline card surface (used by ScreenCard /
+  // GalleryCard). The rich animated loader lives in the artifact panel
+  // via `screenArtifact.content` — not here.
   isGenerating?: boolean;
-  // Loader copy. Defaults to "Designing: <title>" — override when the
-  // surrounding context wants a tighter label (e.g. thumbnail tiles).
+  // Kept for API compatibility with callers that set a label — the
+  // inline skeleton doesn't render text, but the callers pass this to
+  // describe the tile in accessibility announcements. No visual use.
   loaderLabel?: string;
   // Device bucket (desktop / tablet / mobile). Controls the iframe's
   // native width so the page renders at the breakpoint it was designed
@@ -47,7 +48,7 @@ export function ScreenContent({
   content,
   title,
   isGenerating = false,
-  loaderLabel,
+  loaderLabel: _loaderLabel,
   deviceType,
   error,
 }: ScreenContentProps) {
@@ -101,10 +102,14 @@ export function ScreenContent({
       );
     }
     if (isGenerating) {
+      // Plain card-surface skeleton. The animated ScreenGenerationLoader
+      // is reserved for the artifact sidebar panel, where it has room to
+      // breathe — here inside a thumbnail it competed visually with the
+      // surrounding chat content.
       return (
-        <ScreenGenerationLoader
-          label={loaderLabel ?? `Designing: ${title}`}
-          mode="generating"
+        <div
+          aria-label={`Loading ${title}`}
+          className="h-full w-full animate-pulse bg-muted-foreground/10"
         />
       );
     }

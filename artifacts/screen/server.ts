@@ -17,13 +17,20 @@ import {
   saveDocument,
   tryClaimChatStitchProject,
 } from "@/lib/db/queries";
-import { generateUUID } from "@/lib/utils";
+import { deriveDocumentId } from "@/lib/derive-document-id";
 
 type ScreenMetadata = {
   screen_id: string;
   deviceType?: string;
   projectId: string;
 };
+
+// Sibling document id — deterministic from (primaryId, index) so repeat
+// generations within the same turn overwrite the existing sibling rows
+// as versions instead of spawning fresh orphans.
+function deriveSiblingId(primaryId: string, index: number): string {
+  return deriveDocumentId(`${primaryId}:sibling:${index}`);
+}
 
 function extractScreens(
   result: StitchToolOutput<"generate_screen_from_text">
@@ -311,7 +318,7 @@ export const screenDocumentHandler = createDocumentHandler<"screen">({
         const screen = screens[index];
         const { shortId } = extractScreenIds(screen);
         const screenId = shortId ?? `${projectId}-${index}`;
-        const extraId = generateUUID();
+        const extraId = deriveSiblingId(id, index);
         const extraTitle = screen.title ?? title;
         const deviceType = resolved.deviceType ?? screen.deviceType;
 

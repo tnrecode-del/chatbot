@@ -14,7 +14,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { updateTag } from "next/cache";
+import { revalidateTag } from "next/cache";
 import postgres from "postgres";
 import { documentTag } from "./document-cache";
 import type { ArtifactKind } from "@/components/chat/artifact";
@@ -165,11 +165,101 @@ export async function saveChat({
   }
 }
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Pull every Document id referenced by the given messages' parts: the
+// primary (created via `createDocument`, id equals the owning assistant
+// message id) plus any `siblingIds` emitted by the screen handler or
+// `data-stitchImport` import flow. Used when cascading a chat delete so
+// artifacts don't linger as orphan rows after their chat is gone.
+function collectDocumentIdsFromMessages(
+  messages: { id: string; role: string; parts: unknown }[]
+): string[] {
+  const ids = new Set<string>();
+
+  for (const msg of messages) {
+    // The assistant message id doubles as the primary document id for
+    // any createDocument call made during that turn (see the stable-id
+    // contract in `lib/ai/tools/create-document.ts`).
+    if (msg.role === "assistant" && UUID_RE.test(msg.id)) {
+      ids.add(msg.id);
+    }
+
+    if (!Array.isArray(msg.parts)) {
+      continue;
+    }
+
+    for (const rawPart of msg.parts) {
+      if (!rawPart || typeof rawPart !== "object") {
+        continue;
+      }
+      const part = rawPart as Record<string, unknown>;
+      const type = part.type;
+
+      if (type === "tool-createDocument") {
+        const output = part.output as
+          | { id?: unknown; siblingIds?: unknown }
+          | undefined;
+        if (output) {
+          if (typeof output.id === "string" && UUID_RE.test(output.id)) {
+            ids.add(output.id);
+          }
+          if (Array.isArray(output.siblingIds)) {
+            for (const sid of output.siblingIds) {
+              if (typeof sid === "string" && UUID_RE.test(sid)) {
+                ids.add(sid);
+              }
+            }
+          }
+        }
+      } else if (type === "data-stitchImport") {
+        const data = part.data as
+          | { primaryId?: unknown; siblingIds?: unknown }
+          | undefined;
+        if (data) {
+          if (typeof data.primaryId === "string" && UUID_RE.test(data.primaryId)) {
+            ids.add(data.primaryId);
+          }
+          if (Array.isArray(data.siblingIds)) {
+            for (const sid of data.siblingIds) {
+              if (typeof sid === "string" && UUID_RE.test(sid)) {
+                ids.add(sid);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return [...ids];
+}
+
 export async function deleteChatById({ id }: { id: string }) {
   try {
+    const chatMessages = await db
+      .select({ id: message.id, role: message.role, parts: message.parts })
+      .from(message)
+      .where(eq(message.chatId, id));
+
+    const documentIds = collectDocumentIdsFromMessages(chatMessages);
+
     await db.delete(vote).where(eq(vote.chatId, id));
     await db.delete(message).where(eq(message.chatId, id));
     await db.delete(stream).where(eq(stream.chatId, id));
+
+    if (documentIds.length > 0) {
+      // Suggestions FK-reference document via (documentId, documentCreatedAt),
+      // so they must be deleted before the documents themselves.
+      await db
+        .delete(suggestion)
+        .where(inArray(suggestion.documentId, documentIds));
+      await db.delete(document).where(inArray(document.id, documentIds));
+      for (const docId of documentIds) {
+        revalidateTag(documentTag(docId), "max");
+      }
+    }
 
     const [chatsDeleted] = await db
       .delete(chat)
@@ -198,9 +288,26 @@ export async function deleteAllChatsByUserId({ userId }: { userId: string }) {
 
     const chatIds = userChats.map((c) => c.id);
 
+    const chatMessages = await db
+      .select({ id: message.id, role: message.role, parts: message.parts })
+      .from(message)
+      .where(inArray(message.chatId, chatIds));
+
+    const documentIds = collectDocumentIdsFromMessages(chatMessages);
+
     await db.delete(vote).where(inArray(vote.chatId, chatIds));
     await db.delete(message).where(inArray(message.chatId, chatIds));
     await db.delete(stream).where(inArray(stream.chatId, chatIds));
+
+    if (documentIds.length > 0) {
+      await db
+        .delete(suggestion)
+        .where(inArray(suggestion.documentId, documentIds));
+      await db.delete(document).where(inArray(document.id, documentIds));
+      for (const docId of documentIds) {
+        revalidateTag(documentTag(docId), "max");
+      }
+    }
 
     const deletedChats = await db
       .delete(chat)
@@ -426,7 +533,7 @@ export async function saveDocument({
         })
         .returning()
     );
-    updateTag(documentTag(id));
+    revalidateTag(documentTag(id), "max");
     return inserted;
   } catch (error) {
     console.error("[db]", error);
@@ -465,7 +572,7 @@ export async function updateDocumentContent({
         )
         .returning()
     );
-    updateTag(documentTag(id));
+    revalidateTag(documentTag(id), "max");
     return result;
   } catch (error) {
     if (error instanceof ChatbotError) {
@@ -506,7 +613,7 @@ export async function updateDocumentMetadata({
       .set({ metadata: merged })
       .where(and(eq(document.id, id), eq(document.createdAt, latest.createdAt)))
       .returning();
-    updateTag(documentTag(id));
+    revalidateTag(documentTag(id), "max");
     return result;
   } catch (error) {
     if (error instanceof ChatbotError) {
