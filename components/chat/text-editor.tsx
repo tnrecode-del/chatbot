@@ -51,6 +51,12 @@ function PureEditor({
   );
   const suggestionsRef = useRef<UISuggestion[]>([]);
 
+  // Mount + unmount only. The ProseMirror view is expensive to build,
+  // and depending on `content` caused a full teardown/rebuild on every
+  // streamed delta — the cause of the preview flash during text
+  // artifact generation. Subsequent content changes land via the effect
+  // below, which dispatches a `replaceWith` transaction instead.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: init-once
   useEffect(() => {
     if (containerRef.current && !editorRef.current) {
       const state = EditorState.create({
@@ -97,7 +103,7 @@ function PureEditor({
         editorRef.current = null;
       }
     };
-  }, [content]);
+  }, []);
 
   useEffect(() => {
     if (editorRef.current) {

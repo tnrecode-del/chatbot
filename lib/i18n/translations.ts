@@ -163,6 +163,8 @@ const ru = {
   "settings.stitch.disconnectFailed": "Не удалось отключить",
 
   "message.thinking": "Думаю...",
+  "message.thoughtForFewSeconds": "Думал несколько секунд",
+  "message.thoughtForSeconds": "Думал {n} сек.",
   "chat.genericError": "Упс, произошла ошибка!",
 
   "stitchImport.title": "Импорт проекта Stitch",
@@ -179,6 +181,15 @@ const ru = {
   "stitchImport.import": "Импортировать",
   "stitchImport.invalidProject": "Некорректный проект",
   "stitchImport.importFailed": "Импорт не удался",
+  "stitchImport.importedScreens": "Импортирован **{title}** — {n} экранов.",
+  "stitchImport.importedScreensOne": "Импортирован **{title}** — 1 экран.",
+  "stitchImport.importedScreensFew": "Импортирован **{title}** — {n} экрана.",
+  "stitchImport.importedEmpty":
+    "Импорт выполнен, но в проекте нет экранов. Попросите сгенерировать один — и я это сделаю.",
+
+  "device.desktop": "Десктоп",
+  "device.tablet": "Планшет",
+  "device.mobile": "Мобильный",
 
   "stitchConnect.title": "Подключить Stitch",
   "stitchConnect.descriptionPrefix":
@@ -353,6 +364,8 @@ const en: Record<TranslationKey, string> = {
   "settings.stitch.disconnectFailed": "Disconnect failed",
 
   "message.thinking": "Thinking...",
+  "message.thoughtForFewSeconds": "Thought for a few seconds",
+  "message.thoughtForSeconds": "Thought for {n} seconds",
   "chat.genericError": "Oops, an error occurred!",
 
   "stitchImport.title": "Import Stitch project",
@@ -369,6 +382,15 @@ const en: Record<TranslationKey, string> = {
   "stitchImport.import": "Import",
   "stitchImport.invalidProject": "Invalid project",
   "stitchImport.importFailed": "Import failed",
+  "stitchImport.importedScreens": "Imported **{title}** — {n} screens.",
+  "stitchImport.importedScreensOne": "Imported **{title}** — 1 screen.",
+  "stitchImport.importedScreensFew": "Imported **{title}** — {n} screens.",
+  "stitchImport.importedEmpty":
+    "Imported the project, but it had no renderable screens. Ask me to generate one and I will.",
+
+  "device.desktop": "Desktop",
+  "device.tablet": "Tablet",
+  "device.mobile": "Mobile",
 
   "stitchConnect.title": "Connect Stitch",
   "stitchConnect.descriptionPrefix":

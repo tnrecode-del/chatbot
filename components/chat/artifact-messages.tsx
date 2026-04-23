@@ -99,9 +99,11 @@ function areEqual(
   if (prevProps.status !== nextProps.status) {
     return false;
   }
-  if (prevProps.status && nextProps.status) {
-    return false;
-  }
+  // Previously: `if (prevProps.status && nextProps.status) return false;`
+  // Chat status is always a non-empty string, so that predicate was always
+  // truthy — effectively disabling the memo and forcing a full re-render
+  // (and re-render of every child `PreviewMessage` / `DocumentPreview`)
+  // on every parent render tick. Removed.
   if (prevProps.messages.length !== nextProps.messages.length) {
     return false;
   }

@@ -76,7 +76,11 @@ export function DocumentPreview({
     }
   );
 
-  const previewDocument = useMemo(() => documents?.[0], [documents]);
+  // `/api/document?id=X` returns every version (ordered by createdAt asc),
+  // so the latest revision is the tail — not the head. Taking index 0
+  // would pin the card to the original content after every edit, while
+  // the artifact panel (which uses `.at(-1)`) would render the newest.
+  const previewDocument = useMemo(() => documents?.at(-1), [documents]);
   const hitboxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -96,28 +100,6 @@ export function DocumentPreview({
   }, [artifact.documentId, setArtifact]);
 
   const kind = result?.kind ?? args?.kind ?? artifact.kind;
-  if (isDocumentsFetching) {
-    const title = result?.title ?? args?.title ?? artifact.title;
-
-    return (
-      <div className="relative w-full max-w-[450px] overflow-hidden rounded-2xl border border-border/70 bg-card shadow-[var(--shadow-card)]">
-        {title ? (
-          <DocumentHeader isStreaming={true} kind={kind} title={title} />
-        ) : (
-          <div className="flex flex-row items-center justify-between gap-2 border-b border-border/40 px-4 py-3 dark:bg-muted">
-            <div className="flex flex-row items-center gap-2.5">
-              <div className="size-3.5 animate-pulse rounded bg-muted-foreground/15" />
-              <div className="h-3.5 w-24 animate-pulse rounded bg-muted-foreground/15" />
-            </div>
-            <div className="w-8" />
-          </div>
-        )}
-        <div className="h-[257px] overflow-hidden bg-muted p-6">
-          <InlineDocumentSkeleton />
-        </div>
-      </div>
-    );
-  }
 
   // Synthesize a document from the artifact state so the card can
   // render without waiting on SWR. Covers two windows:
@@ -142,6 +124,36 @@ export function DocumentPreview({
         }
       : null;
   const document: Document | null = previewDocument ?? synthetic;
+
+  // Only show the "still fetching" skeleton when we genuinely have no
+  // content to display. Previously this branch fired on every SWR
+  // revalidation tick (`isLoading` briefly flips true between polls
+  // while `data` is still undefined from a 404), so during generation
+  // the card was swapped for a skeleton ~every 1.5s and swapped back —
+  // that's the visible flash. Falling back to the synthetic/previous
+  // document keeps the card stable while SWR retries in the background.
+  if (isDocumentsFetching && !document) {
+    const title = result?.title ?? args?.title ?? artifact.title;
+
+    return (
+      <div className="relative w-full max-w-[450px] overflow-hidden rounded-2xl border border-border/70 bg-card shadow-[var(--shadow-card)]">
+        {title ? (
+          <DocumentHeader isStreaming={true} kind={kind} title={title} />
+        ) : (
+          <div className="flex flex-row items-center justify-between gap-2 border-b border-border/40 px-4 py-3 dark:bg-muted">
+            <div className="flex flex-row items-center gap-2.5">
+              <div className="size-3.5 animate-pulse rounded bg-muted-foreground/15" />
+              <div className="h-3.5 w-24 animate-pulse rounded bg-muted-foreground/15" />
+            </div>
+            <div className="w-8" />
+          </div>
+        )}
+        <div className="h-[257px] overflow-hidden bg-muted p-6">
+          <InlineDocumentSkeleton />
+        </div>
+      </div>
+    );
+  }
 
   if (!document) {
     return <LoadingSkeleton artifactKind={artifact.kind} />;

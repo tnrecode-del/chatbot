@@ -85,8 +85,6 @@ export async function GET(request: Request) {
   }
 
   // Single-id path: existing API contract — returns `Document[]`.
-  // Wrapped in `getCachedDocumentsById` so subsequent reads hit the
-  // cache until a writer calls `revalidateTag(documentTag(id))`.
   const documents = id ? await getCachedDocumentsById(id) : [];
   const [document] = documents;
   if (!document) {

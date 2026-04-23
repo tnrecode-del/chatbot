@@ -242,11 +242,12 @@ export async function POST(request: Request) {
         id: generateUUID(),
         chatId,
         role: "assistant",
+        // The header ("Imported X — N screens") is rendered client-side
+        // from the `data-stitchImport` part below so it can be localized
+        // per the viewer's chosen locale. We intentionally do NOT save
+        // an English text part here — `message.tsx` still suppresses the
+        // legacy text pattern for older chats that have it.
         parts: [
-          {
-            type: "text",
-            text: `Imported **${displayTitle}** — ${pending.length} screen${pending.length === 1 ? "" : "s"}.`,
-          },
           // Custom UI part rendered by `message.tsx` via DocumentPreviewGroup.
           // Replaces an earlier hack that synthesized a `tool-createDocument`
           // result the model never produced, which broke message replay

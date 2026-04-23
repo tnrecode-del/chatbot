@@ -1,8 +1,24 @@
 "use client";
 import type { UseChatHelpers } from "@ai-sdk/react";
 import type { Vote } from "@/lib/db/schema";
+import type { TranslationKey } from "@/lib/i18n/translations";
 import type { ChatMessage } from "@/lib/types";
 import { cn, sanitizeText } from "@/lib/utils";
+
+// Pick the plural form for "Imported {title} — {n} screens" — only the
+// RU dictionary actually uses all three buckets; EN collapses them, so
+// a key that doesn't exist still falls through to the default.
+function pickImportedScreensKey(n: number): TranslationKey {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) {
+    return "stitchImport.importedScreensOne";
+  }
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) {
+    return "stitchImport.importedScreensFew";
+  }
+  return "stitchImport.importedScreens";
+}
 import { MessageContent, MessageResponse } from "../ai-elements/message";
 import { Shimmer } from "../ai-elements/shimmer";
 import {
@@ -117,6 +133,19 @@ const PurePreviewMessage = ({
   let renderedCreateDocument = false;
   let renderedStitchImport = false;
 
+  // Stitch imports save an English `{text}` part alongside the
+  // `data-stitchImport` part — that text was the old pre-i18n header.
+  // When both coexist on the same message, skip the text and let the
+  // stitchImport branch render a localized header instead. Pattern is
+  // anchored so an unrelated user reply containing the word "Imported"
+  // isn't suppressed.
+  const hasStitchImportPart = message.parts?.some(
+    (p) => p.type === "data-stitchImport"
+  );
+  const LEGACY_IMPORT_TEXT = /^Imported \*\*.+\*\* — \d+ screens?\.$/;
+  const LEGACY_EMPTY_TEXT =
+    /^Imported the project, but it had no renderable screens\./;
+
   const parts = message.parts?.map((part, index) => {
     const { type } = part;
     const key = `message-${message.id}-part-${index}`;
@@ -149,6 +178,25 @@ const PurePreviewMessage = ({
     }
 
     if (type === "text") {
+      const rawText = part.text ?? "";
+      // Suppress the legacy English "Imported X — N screens" text: the
+      // stitchImport branch below renders a localized header. For the
+      // empty-project case there's no stitchImport part, so substitute a
+      // localized paragraph in place instead of suppressing to nothing.
+      if (hasStitchImportPart && LEGACY_IMPORT_TEXT.test(rawText)) {
+        return null;
+      }
+      if (LEGACY_EMPTY_TEXT.test(rawText)) {
+        return (
+          <MessageContent
+            className="text-[13px] leading-[1.65]"
+            data-testid="message-content"
+            key={key}
+          >
+            <MessageResponse>{t("stitchImport.importedEmpty")}</MessageResponse>
+          </MessageContent>
+        );
+      }
       return (
         <MessageContent
           className={cn("text-[13px] leading-[1.65]", {
@@ -158,7 +206,7 @@ const PurePreviewMessage = ({
           data-testid="message-content"
           key={key}
         >
-          <MessageResponse>{sanitizeText(part.text)}</MessageResponse>
+          <MessageResponse>{sanitizeText(rawText)}</MessageResponse>
         </MessageContent>
       );
     }
@@ -259,17 +307,32 @@ const PurePreviewMessage = ({
     // generation flows share one display path.
     if (type === "data-stitchImport") {
       const data = part.data;
+      const screenCount = 1 + (data.siblingIds?.length ?? 0);
+      const headerKey = pickImportedScreensKey(screenCount);
+      const header = t(headerKey)
+        .replace("{title}", data.projectTitle ?? data.primaryTitle)
+        .replace("{n}", String(screenCount));
       return (
-        <DocumentPreviewGroup
-          isReadonly={isReadonly}
+        <div
+          className="flex flex-col gap-2"
           key={`stitch-${data.primaryId}`}
-          result={{
-            id: data.primaryId,
-            title: data.primaryTitle,
-            kind: "screen",
-            siblingIds: data.siblingIds,
-          }}
-        />
+        >
+          <MessageContent
+            className="text-[13px] leading-[1.65]"
+            data-testid="message-content"
+          >
+            <MessageResponse>{sanitizeText(header)}</MessageResponse>
+          </MessageContent>
+          <DocumentPreviewGroup
+            isReadonly={isReadonly}
+            result={{
+              id: data.primaryId,
+              title: data.primaryTitle,
+              kind: "screen",
+              siblingIds: data.siblingIds,
+            }}
+          />
+        </div>
       );
     }
 
@@ -416,7 +479,7 @@ const PurePreviewMessage = ({
   const content = isThinking ? (
     <div className="flex h-[calc(13px*1.65)] items-center text-[13px] leading-[1.65]">
       <Shimmer className="font-medium" duration={1}>
-        Thinking...
+        {t("message.thinking")}
       </Shimmer>
     </div>
   ) : (

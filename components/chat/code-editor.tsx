@@ -22,6 +22,13 @@ function PureCodeEditor({ content, onSaveContent, status }: EditorProps) {
   const editorRef = useRef<EditorView | null>(null);
   const userScrolledRef = useRef(false);
 
+  // Mount + unmount only. Previously this effect depended on `content`,
+  // so its cleanup destroyed the CodeMirror view on every streamed delta
+  // and the next render spun up a fresh one — that teardown/rebuild is
+  // what made the preview flash during artifact generation. Content
+  // updates flow through the dedicated effect below via remote
+  // transactions, not via re-initialisation.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: init-once
   useEffect(() => {
     if (containerRef.current && !editorRef.current) {
       const startState = EditorState.create({
@@ -41,7 +48,7 @@ function PureCodeEditor({ content, onSaveContent, status }: EditorProps) {
         editorRef.current = null;
       }
     };
-  }, [content]);
+  }, []);
 
   useEffect(() => {
     if (editorRef.current) {

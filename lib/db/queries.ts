@@ -238,34 +238,46 @@ function collectDocumentIdsFromMessages(
 
 export async function deleteChatById({ id }: { id: string }) {
   try {
-    const chatMessages = await db
-      .select({ id: message.id, role: message.role, parts: message.parts })
-      .from(message)
-      .where(eq(message.chatId, id));
+    // Wrap the cascade in a transaction. Without this, a failure between
+    // `delete(message)` and `delete(document)` would commit the message
+    // removal but leave documents behind — and because we compute the
+    // document id set from `message.parts`, a retry finds no messages
+    // and orphans the documents permanently.
+    const chatsDeleted = await db.transaction(async (tx) => {
+      const chatMessages = await tx
+        .select({ id: message.id, role: message.role, parts: message.parts })
+        .from(message)
+        .where(eq(message.chatId, id));
 
-    const documentIds = collectDocumentIdsFromMessages(chatMessages);
+      const documentIds = collectDocumentIdsFromMessages(chatMessages);
 
-    await db.delete(vote).where(eq(vote.chatId, id));
-    await db.delete(message).where(eq(message.chatId, id));
-    await db.delete(stream).where(eq(stream.chatId, id));
-
-    if (documentIds.length > 0) {
-      // Suggestions FK-reference document via (documentId, documentCreatedAt),
-      // so they must be deleted before the documents themselves.
-      await db
-        .delete(suggestion)
-        .where(inArray(suggestion.documentId, documentIds));
-      await db.delete(document).where(inArray(document.id, documentIds));
-      for (const docId of documentIds) {
-        revalidateTag(documentTag(docId), "max");
+      if (documentIds.length > 0) {
+        // Suggestions FK-reference document via (documentId, documentCreatedAt),
+        // so they must be deleted before the documents themselves.
+        await tx
+          .delete(suggestion)
+          .where(inArray(suggestion.documentId, documentIds));
+        await tx.delete(document).where(inArray(document.id, documentIds));
       }
-    }
 
-    const [chatsDeleted] = await db
-      .delete(chat)
-      .where(eq(chat.id, id))
-      .returning();
-    return chatsDeleted;
+      await tx.delete(vote).where(eq(vote.chatId, id));
+      await tx.delete(message).where(eq(message.chatId, id));
+      await tx.delete(stream).where(eq(stream.chatId, id));
+
+      const [deleted] = await tx
+        .delete(chat)
+        .where(eq(chat.id, id))
+        .returning();
+      return { deleted, documentIds };
+    });
+
+    // Tag invalidation lives outside the transaction — `revalidateTag`
+    // is a Next.js side effect, not a DB operation, so there's nothing
+    // to roll back if it were to throw.
+    for (const docId of chatsDeleted.documentIds) {
+      revalidateTag(documentTag(docId), "max");
+    }
+    return chatsDeleted.deleted;
   } catch (error) {
     console.error("[db]", error);
     throw new ChatbotError(
@@ -288,33 +300,38 @@ export async function deleteAllChatsByUserId({ userId }: { userId: string }) {
 
     const chatIds = userChats.map((c) => c.id);
 
-    const chatMessages = await db
-      .select({ id: message.id, role: message.role, parts: message.parts })
-      .from(message)
-      .where(inArray(message.chatId, chatIds));
+    const { deletedCount, documentIds } = await db.transaction(async (tx) => {
+      const chatMessages = await tx
+        .select({ id: message.id, role: message.role, parts: message.parts })
+        .from(message)
+        .where(inArray(message.chatId, chatIds));
 
-    const documentIds = collectDocumentIdsFromMessages(chatMessages);
+      const docIds = collectDocumentIdsFromMessages(chatMessages);
 
-    await db.delete(vote).where(inArray(vote.chatId, chatIds));
-    await db.delete(message).where(inArray(message.chatId, chatIds));
-    await db.delete(stream).where(inArray(stream.chatId, chatIds));
-
-    if (documentIds.length > 0) {
-      await db
-        .delete(suggestion)
-        .where(inArray(suggestion.documentId, documentIds));
-      await db.delete(document).where(inArray(document.id, documentIds));
-      for (const docId of documentIds) {
-        revalidateTag(documentTag(docId), "max");
+      if (docIds.length > 0) {
+        await tx
+          .delete(suggestion)
+          .where(inArray(suggestion.documentId, docIds));
+        await tx.delete(document).where(inArray(document.id, docIds));
       }
+
+      await tx.delete(vote).where(inArray(vote.chatId, chatIds));
+      await tx.delete(message).where(inArray(message.chatId, chatIds));
+      await tx.delete(stream).where(inArray(stream.chatId, chatIds));
+
+      const deletedChats = await tx
+        .delete(chat)
+        .where(eq(chat.userId, userId))
+        .returning();
+
+      return { deletedCount: deletedChats.length, documentIds: docIds };
+    });
+
+    for (const docId of documentIds) {
+      revalidateTag(documentTag(docId), "max");
     }
 
-    const deletedChats = await db
-      .delete(chat)
-      .where(eq(chat.userId, userId))
-      .returning();
-
-    return { deletedCount: deletedChats.length };
+    return { deletedCount };
   } catch (error) {
     console.error("[db]", error);
     throw new ChatbotError(

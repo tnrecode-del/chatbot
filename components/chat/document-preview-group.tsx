@@ -21,8 +21,8 @@ import { useScreenGroupMetadata } from "@/hooks/use-screen-group-metadata";
 import { useScreenSiblings } from "@/hooks/use-screen-siblings";
 import type { Document } from "@/lib/db/schema";
 import {
+  categorizeDevice,
   type DeviceCategory,
-  DEVICE_PROFILES,
   deviceProfile,
 } from "@/lib/screen-device";
 import {
@@ -233,6 +233,7 @@ function InlineDeviceSections({
   primaryId: string;
   primaryTitle?: string;
 }) {
+  const { t } = useI18n();
   const { byCategory } = useScreenGroupMetadata(ids);
   // Stable category render order: desktop → tablet → mobile. Empty
   // categories are skipped so single-device projects don't render
@@ -255,7 +256,7 @@ function InlineDeviceSections({
           <section className="flex flex-col gap-1.5" key={cat}>
             {showHeaders ? (
               <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                <span>{DEVICE_PROFILES[cat].label}</span>
+                <span>{t(`device.${cat}` as const)}</span>
                 <span className="text-muted-foreground/50">
                   · {sectionIds.length}
                 </span>
@@ -451,7 +452,7 @@ const ScreenCard = memo(function ScreenCard({
           </div>
           {deviceType ? (
             <span className="shrink-0 rounded-sm bg-muted px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide text-muted-foreground">
-              {deviceProfile(deviceType).label}
+              {t(`device.${categorizeDevice(deviceType)}` as const)}
             </span>
           ) : null}
         </div>
@@ -639,7 +640,7 @@ const GalleryCard = memo(function GalleryCard({
           </div>
           {deviceType ? (
             <span className="shrink-0 rounded-sm bg-muted px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide text-muted-foreground">
-              {deviceProfile(deviceType).label}
+              {t(`device.${categorizeDevice(deviceType)}` as const)}
             </span>
           ) : null}
         </div>
