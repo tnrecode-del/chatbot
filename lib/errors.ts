@@ -35,6 +35,39 @@ export const visibilityBySurface: Record<Surface, ErrorVisibility> = {
   activate_gateway: "response",
 };
 
+// Thrown when a DB write fails the User FK because the session's user.id
+// no longer exists (orphan JWT — User row deleted out from under a still-
+// valid auth cookie). Route handlers catch this and respond with a 401
+// that clears the auth cookies, so the next request lands at the guest
+// sign-in flow and mints a fresh session instead of looping on this error.
+export class SessionUserMissingError extends Error {
+  constructor(public readonly userId: string) {
+    super(`Session user ${userId} not found`);
+    this.name = "SessionUserMissingError";
+  }
+}
+
+// 401 with the NextAuth session cookies cleared. Use as the response when
+// a SessionUserMissingError surfaces to a route handler — the next request
+// will pass through proxy.ts and redirect to /api/auth/guest, minting a
+// fresh User row and JWT instead of looping on the FK violation.
+export function sessionInvalidatedResponse(): Response {
+  const expired =
+    "=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax";
+  const headers = new Headers({ "Content-Type": "application/json" });
+  // NextAuth v5 cookie names; both prefixes covered so the same response
+  // works in dev (HTTP) and prod (HTTPS, `__Secure-` prefix).
+  headers.append("Set-Cookie", `authjs.session-token${expired}`);
+  headers.append("Set-Cookie", `__Secure-authjs.session-token${expired}; Secure`);
+  return new Response(
+    JSON.stringify({
+      code: "unauthorized:auth",
+      message: "Your session has expired. Please refresh and try again.",
+    }),
+    { status: 401, headers }
+  );
+}
+
 export class ChatbotError extends Error {
   type: ErrorType;
   surface: Surface;

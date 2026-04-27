@@ -8,7 +8,11 @@ import {
   saveDocument,
   updateDocumentContent,
 } from "@/lib/db/queries";
-import { ChatbotError } from "@/lib/errors";
+import {
+  ChatbotError,
+  sessionInvalidatedResponse,
+  SessionUserMissingError,
+} from "@/lib/errors";
 
 const documentSchema = z.object({
   content: z.string(),
@@ -146,13 +150,22 @@ export async function POST(request: Request) {
     return Response.json(result, { status: 200 });
   }
 
-  const document = await saveDocument({
-    id,
-    content,
-    title,
-    kind,
-    userId: session.user.id,
-  });
+  let document: Awaited<ReturnType<typeof saveDocument>>;
+  try {
+    document = await saveDocument({
+      id,
+      content,
+      title,
+      kind,
+      userId: session.user.id,
+    });
+  } catch (error) {
+    if (error instanceof SessionUserMissingError) {
+      console.warn("[auth] orphan JWT — clearing session cookie");
+      return sessionInvalidatedResponse();
+    }
+    throw error;
+  }
 
   return Response.json(document, { status: 200 });
 }

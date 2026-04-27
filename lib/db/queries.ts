@@ -24,7 +24,7 @@ import {
   encryptSecret,
   maskKey,
 } from "../crypto/integration-secrets";
-import { ChatbotError } from "../errors";
+import { ChatbotError, SessionUserMissingError } from "../errors";
 import { generateUUID } from "../utils";
 import {
   type Chat,
@@ -79,6 +79,22 @@ function isTransientDbError(error: unknown): boolean {
   const code = (error as { code?: string }).code;
   return (
     typeof code === "string" && TRANSIENT_CODES.has(code as TransientErrorCode)
+  );
+}
+
+// True when a write fails the User FK because session.user.id no longer
+// exists in the User table — i.e. an orphan JWT outliving its row.
+// Tables touched: Chat, Document, Suggestion, UserIntegration. Postgres
+// reports this as code 23503 with the constraint name `<Table>_userId_fkey`.
+function isUserMissingFkError(error: unknown): boolean {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+  const e = error as { code?: string; constraint_name?: string };
+  return (
+    e.code === "23503" &&
+    typeof e.constraint_name === "string" &&
+    e.constraint_name.endsWith("_userId_fkey")
   );
 }
 
@@ -160,6 +176,9 @@ export async function saveChat({
       })
     );
   } catch (error) {
+    if (isUserMissingFkError(error)) {
+      throw new SessionUserMissingError(userId);
+    }
     console.error("[db]", error);
     throw new ChatbotError("bad_request:database", "Failed to save chat");
   }
@@ -553,6 +572,9 @@ export async function saveDocument({
     revalidateTag(documentTag(id), "max");
     return inserted;
   } catch (error) {
+    if (isUserMissingFkError(error)) {
+      throw new SessionUserMissingError(userId);
+    }
     console.error("[db]", error);
     throw new ChatbotError("bad_request:database", "Failed to save document");
   }

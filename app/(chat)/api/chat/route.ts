@@ -34,7 +34,11 @@ import {
 } from "@/lib/db/queries";
 import type { DBMessage } from "@/lib/db/schema";
 import { deriveAssistantMessageId } from "@/lib/derive-document-id";
-import { ChatbotError } from "@/lib/errors";
+import {
+  ChatbotError,
+  sessionInvalidatedResponse,
+  SessionUserMissingError,
+} from "@/lib/errors";
 import { checkIpRateLimit } from "@/lib/ratelimit";
 import type { ChatMessage } from "@/lib/types";
 import { convertToUIMessages, generateUUID } from "@/lib/utils";
@@ -344,6 +348,11 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     const vercelId = request.headers.get("x-vercel-id");
+
+    if (error instanceof SessionUserMissingError) {
+      console.warn("[auth] orphan JWT — clearing session cookie");
+      return sessionInvalidatedResponse();
+    }
 
     if (error instanceof ChatbotError) {
       return error.toResponse();
